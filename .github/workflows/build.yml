@@ -5,10 +5,17 @@ permissions:
 jobs:
   build:
     runs-on: macos-26-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen && xcodegen generate
-      - run: xcodebuild -project StitchCap.xcodeproj -scheme StitchCap -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          set -e
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          /tmp/xcodegen/bin/xcodegen --version
+          /tmp/xcodegen/bin/xcodegen generate
+          xcodebuild -list -project StitchCap.xcodeproj
+      - run: xcodebuild -project StitchCap.xcodeproj -scheme StitchCap -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_VERSION=5.0 build
       - run: |
           set -e
           APP=$(find build -name "*.app" -path "*Release-iphoneos*" | head -1)
@@ -21,3 +28,4 @@ jobs:
         with:
           name: StitchCap-macos-26-intel
           path: StitchCap-unsigned.ipa
+          if-no-files-found: error
