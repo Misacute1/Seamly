@@ -1,6 +1,7 @@
 
 import SwiftUI
 import PhotosUI
+import Vision
 @main struct StitchApp: App { var body: some Scene { WindowGroup { ContentView() } } }
 struct ContentView: View {
  @State var items:[PhotosPickerItem]=[]
@@ -39,16 +40,17 @@ func rows(_ im:UIImage)->[[UInt8]] {
  ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
  return (0..<h).map{ y in (0..<w).map{ x in px[(y*w+x)*4] } }
 }
+
 func overlap(_ a:UIImage,_ b:UIImage)->Int {
- let ra=rows(a), rb=rows(b); guard !ra.isEmpty,!rb.isEmpty else {return 0}
- var best=0; var bestScore=Double.greatestFiniteMagnitude
- let maxOv=min(ra.count,rb.count)*3/4
- for ov in stride(from:20,to:maxOv,by:2){
-   var diff=0.0; var n=0
-   for y in stride(from:0,to:ov,by:4){ for x in stride(from:0,to:64,by:4){ diff+=abs(Double(ra[ra.count-ov+y][x])-Double(rb[y][x])); n+=1 } }
-   let score=diff/Double(max(n,1))
-   if score<bestScore{bestScore=score;best=ov}
- }
- let scale=Double(a.size.height*a.scale)/Double(ra.count)
- return bestScore<12 ? Int(Double(best)*scale) : 0
+ guard let ca=a.cgImage, let cb=b.cgImage else {return 0}
+ let req=VNTranslationalImageRegistrationRequest(targetedCGImage:cb)
+ let handler=VNImageRequestHandler(cgImage:ca)
+ try? handler.perform([req])
+ guard let obs=req.results?.first as? VNImageTranslationAlignmentObservation else {return 0}
+ let ty=obs.alignmentTransform.ty
+ // ty in normalized? Vision returns pixels for cgImage handler
+ let h=Double(ca.height)
+ var ov=h-abs(Double(ty))
+ if ov<0 || ov>h { ov=h-abs(Double(ty))*h }
+ return (ov>50 && ov<h*0.9) ? Int(ov) : 0
 }
