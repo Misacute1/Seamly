@@ -491,6 +491,57 @@ struct HistoryDetail: View {
     }
 }
 
+struct PreviewSelection: Identifiable { let index: Int; var id: Int { index } }
+
+struct BatchPreview: View {
+    let assets: [PHAsset]
+    @State private var index: Int
+    @State private var images: [String: UIImage] = [:]
+    @Environment(\.dismiss) private var dismiss
+    init(assets: [PHAsset], start: Int) { self.assets = assets; _index = State(initialValue: start) }
+    var body: some View {
+        ZStack {
+            LiquidBackground()
+            TabView(selection: $index) {
+                ForEach(Array(assets.enumerated()), id: \.element.localIdentifier) { i, asset in
+                    Group {
+                        if let img = images[asset.localIdentifier] {
+                            Image(uiImage: img).resizable().scaledToFit()
+                        } else {
+                            ProgressView().tint(Color.accentBlue)
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 64)
+                    .tag(i)
+                    .onAppear { load(asset) }
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            VStack {
+                HStack {
+                    Text("\(index + 1) \(assets.count)").font(.yayuan(13)).foregroundStyle(Color.softInk)
+                        .padding(.horizontal, 14).frame(height: 36).glassCard(radius: 18)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.ink).frame(width: 36, height: 36).glassCard(radius: 18)
+                    }.buttonStyle(PressableStyle())
+                }
+                Spacer()
+            }
+            .padding(16)
+        }
+    }
+    private func load(_ asset: PHAsset) {
+        guard images[asset.localIdentifier] == nil else { return }
+        let o = PHImageRequestOptions(); o.isNetworkAccessAllowed = true; o.deliveryMode = .highQualityFormat
+        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 1179, height: 2556),
+                                              contentMode: .aspectFit, options: o) { img, _ in
+            if let img { DispatchQueue.main.async { images[asset.localIdentifier] = img } }
+        }
+    }
+}
+
 // MARK: - Main UI
 
 struct ContentView: View {
@@ -516,6 +567,7 @@ struct ContentView: View {
     @AppStorage("autoAlign") private var autoAlign = true
     @AppStorage("outputFormat") private var outputFormat = "PNG"
     @State private var showMenu = false
+    @State private var previewIndex: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -562,6 +614,10 @@ struct ContentView: View {
         .onChange(of: items) { _, v in
             guard !v.isEmpty else { return }
             Task { await runManual(v) }
+        }
+        .fullScreenCover(item: Binding(get: { previewIndex.map { PreviewSelection(index: $0) } },
+                                       set: { previewIndex = $0?.index })) { sel in
+            BatchPreview(assets: batch.assets, start: sel.index)
         }
         .alert("截图提示", isPresented: $showTip) {
             Button("知道了", role: .cancel) {}
@@ -633,7 +689,7 @@ struct ContentView: View {
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Text("拼图 v10 1.8 build 14").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text("拼图 v10 1.8 build 15").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
             .frame(width: 220)
@@ -711,17 +767,20 @@ struct ContentView: View {
                     .padding(.top, -8)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(batch.assets, id: \.localIdentifier) { asset in
+                        ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { idx, asset in
+                          Button { previewIndex = idx } label: {
                             Group {
                                 if let t = batch.thumbs[asset.localIdentifier] {
                                     Image(uiImage: t).resizable().scaledToFill()
                                 } else { Color.white.opacity(0.55) }
                             }
-                            .frame(width: 46, height: 70)
+                            .frame(width: 64, height: 98)
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.5), lineWidth: 0.7))
+                          }
+                          .buttonStyle(PressableStyle())
                         }
                     }
                 }
