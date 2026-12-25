@@ -24,7 +24,7 @@ extension Color {
 extension Font {
     // Embedded subset of 浪漫雅圆 Serif (UI glyphs only, ~100KB)
     static func yayuan(_ size: CGFloat) -> Font {
-        .custom("YaYuanSerif-Medium", size: size)
+        .custom("YaYuanSerif-Medium", size: size).weight(.heavy)
     }
 }
 
@@ -39,7 +39,7 @@ struct GlassCard: ViewModifier {
                         .fill(.ultraThinMaterial)
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [.white.opacity(0.55), .white.opacity(0.10),
+                            colors: [.white.opacity(0.78), .white.opacity(0.34),
                                      Color.naiRose.opacity(0.10 + tint)],
                             startPoint: .topLeading, endPoint: .bottomTrailing))
                     // specular sheen along the top edge
@@ -51,7 +51,7 @@ struct GlassCard: ViewModifier {
                             lineWidth: 1.1)
                 }
             }
-            .shadow(color: Color.naiPurple.opacity(0.22), radius: 26, x: 0, y: 14)
+            .shadow(color: Color.naiPurple.opacity(0.16), radius: 22, x: 0, y: 14)
             .shadow(color: Color.naiPink.opacity(0.14), radius: 8, x: 0, y: 3)
     }
 }
@@ -121,6 +121,244 @@ struct LiquidBackground: View {
     }
 }
 
+
+// MARK: - History store (已拼)
+struct HistoryItem: Identifiable, Equatable {
+    let url: URL
+    let date: Date
+    let bytes: Int
+    var id: String { url.path }
+}
+enum HistoryStore {
+    static var dir: URL {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Stitched", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    static func save(_ data: Data) -> URL? {
+        let url = dir.appendingPathComponent("StitchCap-\(Int(Date().timeIntervalSince1970)).png")
+        do { try data.write(to: url); return url } catch { return nil }
+    }
+    static func load() -> [HistoryItem] {
+        let fm = FileManager.default
+        let urls = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+        return urls.filter { $0.pathExtension.lowercased() == "png" }.map { u in
+            let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            return HistoryItem(url: u, date: v?.contentModificationDate ?? .distantPast, bytes: v?.fileSize ?? 0)
+        }.sorted { $0.date > $1.date }
+    }
+    static func thumb(_ url: URL) -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600, kCGImageSourceCreateThumbnailWithTransform: true]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+import ImageIO
+
+// MARK: - Liquid glass drawer tab bar
+struct DrawerTabBar: View {
+    @Binding var tab: Int
+    @GestureState private var dragX: CGFloat = 0
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let seg = w / 2
+            let base = CGFloat(tab) * seg
+            let x = min(max(base + dragX, 0), seg)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.18)],
+                                              startPoint: .top, endPoint: .bottom))
+                Capsule().strokeBorder(LinearGradient(
+                    colors: [.white.opacity(0.95), Color.naiPink.opacity(0.45),
+                             Color(red:0.45,green:0.85,blue:1).opacity(0.45), .white.opacity(0.2)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+                // selected magnifying refraction capsule, follows finger
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(LinearGradient(
+                        colors: [.white.opacity(0.85), Color.naiRose.opacity(0.28), .white.opacity(0.25)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    .overlay(Capsule().strokeBorder(LinearGradient(
+                        colors: [.white, Color.naiPink.opacity(0.7),
+                                 Color(red:0.4,green:0.85,blue:1).opacity(0.7), .white.opacity(0.6)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.4))
+                    .shadow(color: Color.naiPink.opacity(0.35), radius: 14, x: 0, y: 5)
+                    .frame(width: seg - 8, height: 58)
+                    .scaleEffect(dragX == 0 ? 1.0 : 1.10)
+                    .offset(x: x + 4)
+                HStack(spacing: 0) {
+                    tabLabel(0, "拼图", "rectangle.stack.fill", seg)
+                    tabLabel(1, "已拼", "photo.stack.fill", seg)
+                }
+            }
+            .frame(height: 66)
+            .shadow(color: Color.naiPurple.opacity(0.28), radius: 24, x: 0, y: 12)
+            .gesture(DragGesture(minimumDistance: 4)
+                .updating($dragX) { v, state, _ in state = v.translation.width }
+                .onEnded { v in
+                    let target = base + v.translation.width + v.predictedEndTranslation.width * 0.25
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+                        tab = target > seg / 2 ? 1 : 0
+                    }
+                })
+            .animation(.spring(response: 0.42, dampingFraction: 0.78), value: tab)
+            .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.85), value: dragX)
+        }
+        .frame(height: 66)
+    }
+    private func tabLabel(_ i: Int, _ title: String, _ icon: String, _ seg: CGFloat) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { tab = i }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 21, weight: .bold))
+                Text(title).font(.yayuan(13))
+            }
+            .foregroundStyle(tab == i ? Color.naiViolet : Color.naiInk.opacity(0.55))
+            .scaleEffect(tab == i ? 1.08 : 1.0)
+            .frame(width: seg, height: 66)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 已拼 gallery (iOS Photos style)
+struct GalleryView: View {
+    @Binding var items: [HistoryItem]
+    @State private var selected: HistoryItem?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("已拼").font(.yayuan(34)).foregroundStyle(Color.naiDeep)
+                    Text("\(items.count) 张长图").font(.yayuan(14)).foregroundStyle(Color.naiInk.opacity(0.55))
+                }
+                Spacer()
+            }
+            if items.isEmpty {
+                VStack(spacing: 14) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 42, weight: .medium))
+                        .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple], startPoint: .top, endPoint: .bottom))
+                    Text("还没有拼好的长图").font(.yayuan(19)).foregroundStyle(Color.naiDeep.opacity(0.85))
+                    Text("去拼图栏选截图 拼好会自动存到这里").font(.yayuan(13.5)).foregroundStyle(Color.naiInk.opacity(0.5))
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 70).glassCard()
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                    ForEach(items) { item in
+                        Button { selected = item } label: {
+                            Group {
+                                if let t = HistoryStore.thumb(item.url) {
+                                    Image(uiImage: t).resizable().scaledToFill()
+                                } else {
+                                    Color.naiRose.opacity(0.3)
+                                }
+                            }
+                            .frame(minWidth: 0, maxWidth: .infinity)
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipped()
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }
+        .sheet(item: $selected) { item in
+            HistoryDetail(item: item) {
+                try? FileManager.default.removeItem(at: item.url)
+                items = HistoryStore.load()
+                selected = nil
+            }
+        }
+    }
+}
+
+struct HistoryDetail: View {
+    let item: HistoryItem
+    var onDelete: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var zoom: CGFloat = 1
+    @State private var lastZoom: CGFloat = 1
+    @State private var confirmDelete = false
+    @State private var status = ""
+    var body: some View {
+        ZStack {
+            LiquidBackground()
+            VStack(spacing: 14) {
+                HStack {
+                    Text("长图").font(.yayuan(24)).foregroundStyle(Color.naiDeep)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.naiInk.opacity(0.5))
+                    }.buttonStyle(.plain)
+                }
+                if let img = UIImage(contentsOfFile: item.url.path) {
+                    ScrollView([.vertical, .horizontal], showsIndicators: false) {
+                        Image(uiImage: img).resizable().scaledToFit()
+                            .frame(width: 330 * zoom)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .gesture(MagnificationGesture()
+                        .onChanged { v in zoom = min(4, max(1, lastZoom * v)) }
+                        .onEnded { _ in lastZoom = zoom })
+                    .onTapGesture(count: 2) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                            zoom = zoom > 1 ? 1 : 2; lastZoom = zoom
+                        }
+                    }
+                    Text("\(img.cgImage?.width ?? 0) × \(img.cgImage?.height ?? 0) · \(max(1, item.bytes / 1024)) KB · 双指缩放")
+                        .font(.yayuan(13)).foregroundStyle(Color.naiInk.opacity(0.55))
+                }
+                if !status.isEmpty {
+                    Text(status).font(.yayuan(13.5)).foregroundStyle(Color.naiViolet)
+                }
+                HStack(spacing: 12) {
+                    Button { save() } label: {
+                        Label("保存到相册", systemImage: "square.and.arrow.down.fill")
+                            .font(.yayuan(16)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 16)
+                            .background(LinearGradient(colors: [Color.naiPink, Color.naiPurple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }.buttonStyle(PressableStyle())
+                    ShareLink(item: item.url) {
+                        Label("分享", systemImage: "square.and.arrow.up.fill")
+                            .font(.yayuan(16)).foregroundStyle(Color.naiDeep)
+                            .frame(maxWidth: .infinity).padding(.vertical, 16).glassCard(radius: 22, tint: 0.08)
+                    }.buttonStyle(PressableStyle())
+                    Button(role: .destructive) { confirmDelete = true } label: {
+                        Image(systemName: "trash.fill").font(.title3)
+                            .foregroundStyle(.red)
+                            .frame(width: 56).padding(.vertical, 16).glassCard(radius: 22)
+                    }.buttonStyle(PressableStyle())
+                }
+            }
+            .padding(20)
+        }
+        .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("删除", role: .destructive) { onDelete() }
+            Button("取消", role: .cancel) {}
+        }
+    }
+    func save() {
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
+            guard auth == .authorized || auth == .limited else {
+                DispatchQueue.main.async { status = "没有相册保存权限" }; return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                _ = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: item.url)
+            }) { ok, _ in DispatchQueue.main.async { status = ok ? "已保存到相册" : "保存失败" } }
+        }
+    }
+}
+
 // MARK: - Main UI
 
 struct ContentView: View {
@@ -138,11 +376,18 @@ struct ContentView: View {
     @State private var zoom: CGFloat = 1
     @State private var lastZoom: CGFloat = 1
     @State private var showDetail = false
+    @State private var tab = 0
+    @State private var history: [HistoryItem] = []
 
     var body: some View {
         ZStack {
             LiquidBackground()
             ScrollView {
+                if tab == 1 {
+                    GalleryView(items: $history)
+                        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 120)
+                        .transition(.opacity)
+                } else {
                 VStack(spacing: 16) {
                     header.riseIn(appeared, delay: 0.00)
                     previewCard.riseIn(appeared, delay: 0.07)
@@ -157,7 +402,14 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
-                .padding(.bottom, 34)
+                .padding(.bottom, 120)
+                }
+            }
+            VStack {
+                Spacer()
+                DrawerTabBar(tab: $tab)
+                    .padding(.horizontal, 54)
+                    .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
             if busy {
@@ -167,7 +419,8 @@ struct ContentView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.82), value: busy)
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: resultURL)
         .sensoryFeedback(.success, trigger: savedTick)
-        .onAppear { appeared = true }
+        .onAppear { appeared = true; history = HistoryStore.load() }
+        .onChange(of: tab) { _, _ in history = HistoryStore.load() }
         .onChange(of: items) { _, v in
             guard !v.isEmpty else { return }
             busy = true
@@ -194,12 +447,10 @@ struct ContentView: View {
                         result = ui
                         shotCount = imgs.count
                         zoom = 1; lastZoom = 1
-                        let url = FileManager.default.temporaryDirectory
-                            .appendingPathComponent("StitchCap-\(Int(Date().timeIntervalSince1970)).png")
-                        if let data = ui.pngData() {
-                            try? data.write(to: url)
+                        if let data = ui.pngData(), let url = HistoryStore.save(data) {
                             resultURL = url
                             resultBytes = data.count
+                            history = HistoryStore.load()
                         }
                         seamDetail = zip(dys, methods)
                             .map { "\($0.0)(\($0.1))" }.joined(separator: "  ")
