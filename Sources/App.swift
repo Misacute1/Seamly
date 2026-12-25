@@ -13,7 +13,7 @@ struct StitchApp: App {
 
 // MARK: - Design system (v10 white transparent liquid glass, user-locked sizes)
 // Locked: header 37 / section 25 / card 16 / sub 11 / right blue 13 (card-3)
-// Gallery date 13 / size 8 centered. Drawer 240x64 bottom 20. Top capsule 79x44, gap 18.
+// Gallery date 13 / size 8 centered. Drawer 240x64 bottom 20 liquid glass drag. Top capsule 96x52.
 
 extension Color {
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)          // #111
@@ -254,7 +254,7 @@ final class BatchStore: ObservableObject {
     }
 }
 
-// MARK: - Bottom drawer tab bar (240x64, bottom 20, selected pill 116x56 inset 4)
+// MARK: - Bottom drawer tab bar (240x64, bottom 20, liquid glass pill)
 
 struct DrawerTabBar: View {
     @Binding var tab: Int
@@ -263,44 +263,70 @@ struct DrawerTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var pillX: CGFloat {
         let base: CGFloat = tab == 0 ? -58 : 58
-        return min(max(base + drag, -58), 58)
+        // Rubber-band past the ends like liquid glass
+        let raw = base + drag
+        if raw < -58 { return -58 + (raw + 58) * 0.22 }
+        if raw > 58 { return 58 + (raw - 58) * 0.22 }
+        return raw
     }
     private var effectiveTab: Int { pillX > 0 ? 1 : 0 }
+    private var pillScale: CGFloat { dragging && !reduceMotion ? 1.22 : 1.0 }
     var body: some View {
         ZStack {
             Capsule().fill(LinearGradient(colors: [.white.opacity(0.52), .white.opacity(0.34)], startPoint: .top, endPoint: .bottom))
             Capsule().strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
-            // Glass selected pill follows the finger, snaps on release
+            // Liquid glass selected pill: grows and refracts while held/dragged (Seal / iOS 26 style)
             ZStack {
-                Capsule().fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.38)], startPoint: .top, endPoint: .bottom))
-                Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
-                Capsule().fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .center)).padding(1.5)
+                Capsule().fill(LinearGradient(colors: [.white.opacity(dragging ? 0.42 : 0.62), .white.opacity(dragging ? 0.18 : 0.38)], startPoint: .top, endPoint: .bottom))
+                // Specular highlight that slides with the drag
+                Capsule().fill(LinearGradient(colors: [.white.opacity(dragging ? 0.85 : 0.55), .white.opacity(0)], startPoint: .top, endPoint: .center))
+                    .padding(1.5).offset(x: dragging ? drag * 0.06 : 0)
+                // Refraction edge: bright top rim, faint blue-grey bottom rim
+                Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(1.0), .white.opacity(0.25), Color(red: 0.62, green: 0.72, blue: 0.88).opacity(dragging ? 0.55 : 0.28)], startPoint: .top, endPoint: .bottom), lineWidth: dragging ? 1.4 : 0.8)
+                Capsule().strokeBorder(Color.white.opacity(dragging ? 0.5 : 0.0), lineWidth: 3).blur(radius: 3).padding(2)
             }
             .frame(width: 116, height: 56)
-            .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 2)
-            .offset(x: pillX)
-            .animation(dragging ? nil : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)), value: pillX)
+            .scaleEffect(x: pillScale, y: dragging && !reduceMotion ? 1.28 : 1.0)
+            .shadow(color: Color.black.opacity(dragging ? 0.14 : 0.06), radius: dragging ? 18 : 8, x: 0, y: dragging ? 8 : 2)
+            .offset(x: pillX, y: dragging && !reduceMotion ? -3 : 0)
+            .animation(dragging ? .spring(response: 0.32, dampingFraction: 0.72) : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)), value: dragging)
+            .animation(dragging ? nil : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)), value: pillX)
             HStack(spacing: 0) {
                 tabLabel(0, "拼图", "rectangle.on.rectangle")
                 tabLabel(1, "已拼", "photo")
             }
             .padding(4)
+            .scaleEffect(dragging && !reduceMotion ? 1.06 : 1.0)
+            .animation(.spring(response: 0.32, dampingFraction: 0.72), value: dragging)
         }
         .frame(width: 240, height: 64)
+        .scaleEffect(dragging && !reduceMotion ? 1.04 : 1.0)
+        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: dragging)
         .shadow(color: Color.black.opacity(0.07), radius: 20, x: 0, y: 6)
         .contentShape(Capsule())
-        .simultaneousGesture(DragGesture(minimumDistance: 6)
-            .onChanged { v in dragging = true; drag = v.translation.width }
+        .simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if !dragging {
+                    // Press: jump pill under finger side for liquid feel
+                    dragging = true
+                }
+                drag = v.translation.width
+            }
             .onEnded { v in
-                let target = pillX + v.predictedEndTranslation.width * 0.15 > 0 ? 1 : 0
+                let target: Int
+                if abs(v.translation.width) < 6 {
+                    target = v.location.x > 120 ? 1 : 0
+                } else {
+                    target = pillX + v.predictedEndTranslation.width * 0.12 > 0 ? 1 : 0
+                }
                 dragging = false
-                withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)) {
+                withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)) {
                     tab = target; drag = 0
                 }
             })
     }
     private func setTab(_ i: Int) {
-        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)) { tab = i; drag = 0 }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)) { tab = i; drag = 0 }
     }
     private func tabLabel(_ i: Int, _ title: String, _ icon: String) -> some View {
         Button { setTab(i) } label: {
@@ -626,30 +652,30 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Top capsule 79x44, ··· + gap 18
+    // MARK: Top capsule 96x52, ··· + gap 22
 
     private var topCapsule: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 22) {
             Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) { showMenu.toggle() } } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .regular))
+                    .font(.system(size: 17, weight: .regular))
                     .foregroundStyle(Color.accentBlue)
-                    .frame(width: 24, height: 44)
+                    .frame(width: 28, height: 52)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .light))
+                    .font(.system(size: 20, weight: .light))
                     .foregroundStyle(Color.accentBlue)
-                    .frame(width: 15, height: 44)
+                    .frame(width: 18, height: 52)
                     .contentShape(Rectangle())
             }
             .disabled(busy)
         }
-        .padding(.horizontal, 11)
-        .frame(width: 79, height: 44)
-        .glassCard(radius: 22)
+        .padding(.horizontal, 14)
+        .frame(width: 96, height: 52)
+        .glassCard(radius: 26)
     }
 
     // MARK: Custom white glass menu (no system grey menu)
@@ -689,7 +715,7 @@ struct ContentView: View {
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Text("拼图 v10 1.8 build 16").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text("拼图 v10 1.8 build 17").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
             .frame(width: 220)
@@ -702,7 +728,7 @@ struct ContentView: View {
                 }
             }
             .shadow(color: Color.black.opacity(0.10), radius: 24, x: 0, y: 8)
-            .padding(.trailing, 16).padding(.top, 64)
+            .padding(.trailing, 16).padding(.top, 72)
         }
     }
 
