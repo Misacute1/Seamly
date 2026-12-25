@@ -35,16 +35,29 @@ struct GlassCard: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             ZStack {
-                // White translucent glass only: ultraThinMaterial reads grey
-                // on a white background on device (build 10 regression).
+                // Liquid glass: real backdrop blur + strong white tint so it
+                // stays white-clear (not grey) on the white background.
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.74), .white.opacity(0.58)],
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.34), .white.opacity(0.48)],
                                          startPoint: .top, endPoint: .bottom))
+                // Specular sheen across the top half
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
+                    .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
+                                         startPoint: .top, endPoint: .center))
+                    .padding(1)
+                // Refraction rim: bright top edge fading to faint blue-grey base
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(1.0), .white.opacity(0.35),
+                                                          Color(red: 0.62, green: 0.72, blue: 0.88).opacity(0.35)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1.0)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 3)
+                    .blur(radius: 3).padding(2)
             }
         }
-        .shadow(color: Color.black.opacity(0.035), radius: 18, x: 0, y: 5)
+        .shadow(color: Color.black.opacity(0.05), radius: 18, x: 0, y: 5)
     }
 }
 
@@ -59,14 +72,16 @@ extension View {
     }
 }
 
+// Liquid press: grows with elastic overshoot instead of shrinking
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .scaleEffect(configuration.isPressed ? 1.06 : 1.0)
+            .brightness(configuration.isPressed ? 0.06 : 0)
+            .shadow(color: Color.black.opacity(configuration.isPressed ? 0.10 : 0), radius: 14, x: 0, y: 5)
             .animation(configuration.isPressed
-                       ? .easeOut(duration: 0.12)
-                       : .spring(response: 0.32, dampingFraction: 0.62),
+                       ? .spring(response: 0.28, dampingFraction: 0.62)
+                       : .spring(response: 0.38, dampingFraction: 0.58),
                        value: configuration.isPressed)
     }
 }
@@ -338,7 +353,7 @@ struct DrawerTabBar: View {
             .frame(width: 116, height: 56)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 }
 
@@ -461,7 +476,7 @@ struct HistoryDetail: View {
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.subGray)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(PressableStyle())
                 }
                 if let img = UIImage(contentsOfFile: item.url.path) {
                     ScrollView([.vertical, .horizontal], showsIndicators: false) {
@@ -663,7 +678,7 @@ struct ContentView: View {
                     .frame(width: 28, height: 52)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                 Image(systemName: "plus")
                     .font(.system(size: 20, weight: .light))
@@ -702,7 +717,7 @@ struct ContentView: View {
                         }
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
                 Rectangle().fill(Color(red: 0.85, green: 0.85, blue: 0.88).opacity(0.6))
                     .frame(height: 0.7).padding(.horizontal, 16).padding(.vertical, 6)
@@ -714,7 +729,7 @@ struct ContentView: View {
                     Text("清空已拼历史").font(.yayuan(16)).foregroundStyle(.red)
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 Text("拼图 v10 1.8 build 17").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
@@ -722,7 +737,11 @@ struct ContentView: View {
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(LinearGradient(colors: [.white.opacity(0.82), .white.opacity(0.66)], startPoint: .top, endPoint: .bottom))
+                        .fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.40)], startPoint: .top, endPoint: .bottom))
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .center)).padding(1)
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
                 }
@@ -948,7 +967,7 @@ struct ContentView: View {
                         Text(showDetail ? "收起" : "接缝").font(.yayuan(13))
                             .foregroundStyle(Color.accentBlue)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
                 if showDetail && !seamDetail.isEmpty {
                     Text("接缝位移 \(seamDetail)").font(.yayuan(11))
