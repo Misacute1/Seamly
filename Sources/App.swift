@@ -33,31 +33,18 @@ extension Font {
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 18
     func body(content: Content) -> some View {
-        content.background {
-            ZStack {
-                // Liquid glass: real backdrop blur + strong white tint so it
-                // stays white-clear (not grey) on the white background.
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.34), .white.opacity(0.48)],
-                                         startPoint: .top, endPoint: .bottom))
-                // Specular sheen across the top half
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
-                                         startPoint: .top, endPoint: .center))
-                    .padding(1)
-                // Refraction rim: bright top edge fading to faint blue-grey base
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(1.0), .white.opacity(0.35),
-                                                          Color(red: 0.62, green: 0.72, blue: 0.88).opacity(0.35)],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1.0)
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 3)
-                    .blur(radius: 3).padding(2)
-            }
+        // iOS 26 native Liquid Glass. No Material and no painted white/grey
+        // gradient: the system supplies refraction, specular edge and the
+        // interactive press response. This is used for every card, button,
+        // capsule and menu in the app.
+        // Cards use regular glass; capsule-shaped controls are interactive.
+        // No extra shadow layer on every surface: native glass supplies its
+        // own edge/depth, and dozens of shadows were a frame-rate cost.
+        if radius == 18 {
+            content.glassEffect(.regular, in: .rect(cornerRadius: radius))
+        } else {
+            content.glassEffect(.regular.interactive(), in: .rect(cornerRadius: radius))
         }
-        .shadow(color: Color.black.opacity(0.05), radius: 18, x: 0, y: 5)
     }
 }
 
@@ -76,9 +63,7 @@ extension View {
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 1.06 : 1.0)
-            .brightness(configuration.isPressed ? 0.06 : 0)
-            .shadow(color: Color.black.opacity(configuration.isPressed ? 0.10 : 0), radius: 14, x: 0, y: 5)
+            .scaleEffect(configuration.isPressed ? 1.03 : 1.0)
             .animation(configuration.isPressed
                        ? .spring(response: 0.28, dampingFraction: 0.62)
                        : .spring(response: 0.38, dampingFraction: 0.58),
@@ -89,22 +74,23 @@ struct PressableStyle: ButtonStyle {
 struct LiquidBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.965, green: 0.965, blue: 0.973),
+            LinearGradient(colors: [Color(red: 0.985, green: 0.992, blue: 1.0),
                                     .white,
-                                    Color(red: 0.973, green: 0.973, blue: 0.98)],
+                                    Color(red: 0.99, green: 0.995, blue: 1.0)],
                            startPoint: .top, endPoint: .bottom)
-            // Neutral grey shapes crossing glass edges so transparency reads.
-            blob(340, -190, -260, 0.16)
-            blob(300, 210, -60, 0.13)
-            blob(380, -220, 260, 0.12)
-            blob(320, 200, 430, 0.14)
+            // Very pale colour fields crossing glass edges so native
+            // refraction is visible without turning the white UI grey.
+            blob(340, -190, -260, Color(red: 0.72, green: 0.86, blue: 1.0), 0.20)
+            blob(300, 210, -60, Color(red: 0.78, green: 0.95, blue: 0.90), 0.16)
+            blob(380, -220, 260, Color(red: 0.86, green: 0.90, blue: 1.0), 0.15)
+            blob(320, 200, 430, Color(red: 0.80, green: 0.92, blue: 1.0), 0.17)
         }
+        .drawingGroup()
         .ignoresSafeArea()
     }
-    private func blob(_ size: CGFloat, _ x: CGFloat, _ y: CGFloat, _ a: Double) -> some View {
+    private func blob(_ size: CGFloat, _ x: CGFloat, _ y: CGFloat, _ color: Color, _ a: Double) -> some View {
         Circle()
-            .fill(RadialGradient(colors: [Color(red: 0.78, green: 0.79, blue: 0.82).opacity(a),
-                                          Color(red: 0.78, green: 0.79, blue: 0.82).opacity(0)],
+            .fill(RadialGradient(colors: [color.opacity(a), color.opacity(0)],
                                  center: .center, startRadius: 0, endRadius: size / 2))
             .frame(width: size, height: size)
             .offset(x: x, y: y)
@@ -148,12 +134,17 @@ enum HistoryStore {
                                bytes: v?.fileSize ?? 0, width: w, height: h)
         }.sorted { $0.date > $1.date }
     }
+    private static let thumbCache = NSCache<NSString, UIImage>()
     static func thumb(_ url: URL) -> UIImage? {
+        let key = url.path as NSString
+        if let cached = thumbCache.object(forKey: key) { return cached }
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 700, kCGImageSourceCreateThumbnailWithTransform: true]
+            kCGImageSourceThumbnailMaxPixelSize: 520, kCGImageSourceCreateThumbnailWithTransform: true]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
-        return UIImage(cgImage: cg)
+        let image = UIImage(cgImage: cg)
+        thumbCache.setObject(image, forKey: key)
+        return image
     }
 }
 
@@ -286,21 +277,20 @@ struct DrawerTabBar: View {
     }
     private var effectiveTab: Int { pillX > 0 ? 1 : 0 }
     private var pillScale: CGFloat { dragging && !reduceMotion ? 1.22 : 1.0 }
+    @Namespace private var glassNamespace
     var body: some View {
+        GlassEffectContainer(spacing: 18) {
         ZStack {
-            Capsule().fill(LinearGradient(colors: [.white.opacity(0.52), .white.opacity(0.34)], startPoint: .top, endPoint: .bottom))
-            Capsule().strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
-            // Liquid glass selected pill: grows and refracts while held/dragged (Seal / iOS 26 style)
-            ZStack {
-                Capsule().fill(LinearGradient(colors: [.white.opacity(dragging ? 0.42 : 0.62), .white.opacity(dragging ? 0.18 : 0.38)], startPoint: .top, endPoint: .bottom))
-                // Specular highlight that slides with the drag
-                Capsule().fill(LinearGradient(colors: [.white.opacity(dragging ? 0.85 : 0.55), .white.opacity(0)], startPoint: .top, endPoint: .center))
-                    .padding(1.5).offset(x: dragging ? drag * 0.06 : 0)
-                // Refraction edge: bright top rim, faint blue-grey bottom rim
-                Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(1.0), .white.opacity(0.25), Color(red: 0.62, green: 0.72, blue: 0.88).opacity(dragging ? 0.55 : 0.28)], startPoint: .top, endPoint: .bottom), lineWidth: dragging ? 1.4 : 0.8)
-                Capsule().strokeBorder(Color.white.opacity(dragging ? 0.5 : 0.0), lineWidth: 3).blur(radius: 3).padding(2)
-            }
+            Color.clear
+                .frame(width: 240, height: 64)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("drawer-shell", in: glassNamespace)
+            // Native Liquid Glass selected pill. It grows while held and
+            // follows the finger, then springs to the nearest tab.
+            Color.clear
             .frame(width: 116, height: 56)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectID("drawer-selection", in: glassNamespace)
             .scaleEffect(x: pillScale, y: dragging && !reduceMotion ? 1.28 : 1.0)
             .shadow(color: Color.black.opacity(dragging ? 0.14 : 0.06), radius: dragging ? 18 : 8, x: 0, y: dragging ? 8 : 2)
             .offset(x: pillX, y: dragging && !reduceMotion ? -3 : 0)
@@ -313,6 +303,7 @@ struct DrawerTabBar: View {
             .padding(4)
             .scaleEffect(dragging && !reduceMotion ? 1.06 : 1.0)
             .animation(.spring(response: 0.32, dampingFraction: 0.72), value: dragging)
+        }
         }
         .frame(width: 240, height: 64)
         .scaleEffect(dragging && !reduceMotion ? 1.04 : 1.0)
@@ -371,10 +362,11 @@ struct GalleryView: View {
         guard !query.isEmpty else { return items }
         return items.filter { Self.dateText($0.date).contains(query) }
     }
-    static func dateText(_ d: Date) -> String {
+    private static let dateFormatter: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "M月d日 HH:mm"
-        return f.string(from: d)
-    }
+        return f
+    }()
+    static func dateText(_ d: Date) -> String { dateFormatter.string(from: d) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -432,7 +424,6 @@ struct GalleryView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.4), lineWidth: 0.7))
-                                .matchedGeometryEffect(id: item.id, in: ns)
                                 Text(Self.dateText(item.date))
                                     .font(.yayuan(13)).foregroundStyle(Color.softInk)
                                     .multilineTextAlignment(.center)
@@ -616,18 +607,20 @@ struct ContentView: View {
         ZStack {
             LiquidBackground()
             ScrollView(showsIndicators: false) {
+                GlassEffectContainer(spacing: 24) {
                 Group {
                     if tab == 1 {
                         GalleryView(items: $history, tab: $tab, topCapsule: AnyView(topCapsule))
-                            .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : 14)))
+                            .transition(.opacity)
                     } else {
                         stitchPage
-                            .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : -14)))
+                            .transition(.opacity)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 118)
+                }
             }
             VStack {
                 Spacer()
@@ -648,7 +641,13 @@ struct ContentView: View {
             history = HistoryStore.load()
             batch.refresh()
         }
-        .onChange(of: tab) { _, _ in history = HistoryStore.load() }
+        .onChange(of: tab) { _, newTab in
+            guard newTab == 1 else { return }
+            Task.detached(priority: .utility) {
+                let loaded = HistoryStore.load()
+                await MainActor.run { history = loaded }
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { batch.refresh(requestIfNeeded: false) }
         }
@@ -730,23 +729,11 @@ struct ContentView: View {
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                Text("拼图 v10 1.8 build 17").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text("拼图 v10 1.8 build 18").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
             .frame(width: 220)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.40)], startPoint: .top, endPoint: .bottom))
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .center)).padding(1)
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
-                }
-            }
-            .shadow(color: Color.black.opacity(0.10), radius: 24, x: 0, y: 8)
+            .glassCard(radius: 20)
             .padding(.trailing, 16).padding(.top, 72)
         }
     }
@@ -912,8 +899,7 @@ struct ContentView: View {
                 .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(iconBlue ? Color.accentBlue : Color.ink)
                 .frame(width: 36, height: 36)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color(red: 0.91, green: 0.92, blue: 0.93).opacity(0.6)))
+                .glassCard(radius: 9)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.yayuan(16)).foregroundStyle(Color.softInk)
                 Text(sub).font(.yayuan(11)).foregroundStyle(Color.subGray)
