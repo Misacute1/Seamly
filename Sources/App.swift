@@ -23,10 +23,10 @@ extension Color {
 }
 
 extension Font {
-    // 浪漫雅圆 Serif, no synthetic heavy. Sizes are user-locked; relativeTo keeps
-    // capped Dynamic Type scaling (.small ... .xxLarge on root).
+    // 浪漫雅圆 Serif, no synthetic heavy. User-locked fixed sizes:
+    // no relativeTo, so Dynamic Type cannot drift them on device.
     static func yayuan(_ size: CGFloat) -> Font {
-        .custom("YaYuanSerif-Medium", size: size, relativeTo: .body)
+        .custom("YaYuanSerif-Medium", size: size)
     }
 }
 
@@ -35,16 +35,16 @@ struct GlassCard: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             ZStack {
+                // White translucent glass only: ultraThinMaterial reads grey
+                // on a white background on device (build 10 regression).
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.24)],
+                    .fill(LinearGradient(colors: [.white.opacity(0.74), .white.opacity(0.58)],
                                          startPoint: .top, endPoint: .bottom))
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.45), lineWidth: 0.7)
+                    .strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
             }
         }
-        .shadow(color: Color.black.opacity(0.05), radius: 22, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.035), radius: 18, x: 0, y: 5)
     }
 }
 
@@ -263,9 +263,8 @@ struct DrawerTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
-            Capsule().fill(.ultraThinMaterial)
-            Capsule().fill(Color.white.opacity(0.34))
-            Capsule().strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.45), lineWidth: 0.7)
+            Capsule().fill(Color.white.opacity(0.66))
+            Capsule().strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
             HStack(spacing: 0) {
                 tabLabel(0, "拼图", "rectangle.on.rectangle")
                 tabLabel(1, "已拼", "photo")
@@ -291,11 +290,11 @@ struct DrawerTabBar: View {
             ZStack {
                 if tab == i {
                     Capsule()
-                        .fill(Color.white.opacity(0.72))
+                        .fill(Color.white.opacity(0.88))
                         .matchedGeometryEffect(id: "tabPill", in: ns)
                 }
                 VStack(spacing: 2) {
-                    Image(systemName: icon).font(.system(size: 17, weight: .regular))
+                    Image(systemName: icon).font(.system(size: 15, weight: .light))
                     Text(title).font(.yayuan(11))
                 }
                 .foregroundStyle(tab == i ? Color.accentBlue : Color.ink)
@@ -533,7 +532,7 @@ struct ContentView: View {
             .ignoresSafeArea(edges: .bottom)
             if busy { busyOverlay.transition(.opacity) }
         }
-        .dynamicTypeSize(.small ... .xxLarge)
+        .dynamicTypeSize(.large)
         .animation(reduceMotion ? .easeOut(duration: 0.2)
                    : .spring(response: 0.38, dampingFraction: 0.86), value: tab)
         .animation(.easeOut(duration: 0.2), value: busy)
@@ -567,17 +566,17 @@ struct ContentView: View {
                     for item in history { try? FileManager.default.removeItem(at: item.url) }
                     history = HistoryStore.load()
                 }
-                Text("拼图 v10 · 1.8")
+                Text("拼图 v10 · 1.8 (11)")
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .regular))
                     .foregroundStyle(Color.accentBlue)
                     .frame(width: 24, height: 44)
                     .contentShape(Rectangle())
             }
             PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .regular))
+                    .font(.system(size: 16, weight: .light))
                     .foregroundStyle(Color.accentBlue)
                     .frame(width: 15, height: 44)
                     .contentShape(Rectangle())
@@ -666,7 +665,7 @@ struct ContentView: View {
                 }
                 Button { Task { await runBatch() } } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "bolt").font(.system(size: 15, weight: .regular))
+                        Image(systemName: "bolt").font(.system(size: 14, weight: .light))
                         Text("一键合成这批").font(.yayuan(14))
                     }
                     .foregroundStyle(Color.accentBlue)
@@ -707,7 +706,8 @@ struct ContentView: View {
                 sub: "从相册按顺序选，最多 20 张") {
                 PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                     Text("选择").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
-                        .padding(.horizontal, 14).frame(minHeight: 44).glassCard(radius: 22)
+                        .padding(.horizontal, 16).frame(height: 32).glassCard(radius: 16)
+                        .frame(minHeight: 44).contentShape(Capsule())
                 }
                 .disabled(busy)
             }
@@ -724,7 +724,8 @@ struct ContentView: View {
                 sub: "尺寸一致 · 原图 PNG") {
                 Button { showTip = true } label: {
                     Text("提示").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
-                        .padding(.horizontal, 14).frame(minHeight: 44).glassCard(radius: 22)
+                        .padding(.horizontal, 16).frame(height: 32).glassCard(radius: 16)
+                        .frame(minHeight: 44).contentShape(Capsule())
                 }
                 .buttonStyle(PressableStyle())
             }
@@ -761,7 +762,7 @@ struct ContentView: View {
     private var manualButton: some View {
         PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
             HStack(spacing: 8) {
-                Image(systemName: "photo").font(.system(size: 17, weight: .regular))
+                Image(systemName: "photo").font(.system(size: 15, weight: .light))
                 Text("手动选择截图").font(.yayuan(14))
             }
             .foregroundStyle(Color.accentBlue)
