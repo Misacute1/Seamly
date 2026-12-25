@@ -57,8 +57,7 @@ struct GlassCard: ViewModifier {
                             lineWidth: 1.3)
                 }
             }
-            .shadow(color: Color.naiPink.opacity(0.16), radius: 20, x: 0, y: 10)
-            .shadow(color: .white.opacity(0.35), radius: 3, x: 0, y: -1)
+            .shadow(color: Color.naiPink.opacity(0.14), radius: 14, x: 0, y: 7)
     }
 }
 
@@ -86,47 +85,28 @@ struct PressableStyle: ButtonStyle {
 }
 
 struct LiquidBackground: View {
-    @State private var drift = false
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.99, green: 0.91, blue: 0.96),
-                                    Color(red: 0.93, green: 0.87, blue: 1.0),
-                                    Color(red: 0.83, green: 0.89, blue: 1.0)],
+            LinearGradient(colors: [Color(red: 0.99, green: 0.90, blue: 0.96),
+                                    Color(red: 0.93, green: 0.86, blue: 1.0),
+                                    Color(red: 0.82, green: 0.89, blue: 1.0)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            orb(Color.naiPink.opacity(0.72), 380, drift ? -120 : -150, drift ? -310 : -345, 72)
-            orb(Color.naiPurple.opacity(0.66), 420, drift ? 160 : 128, drift ? 330 : 298, 84)
-            orb(Color(red: 0.52, green: 0.84, blue: 1.0).opacity(0.55), 290,
-                drift ? 96 : 62, drift ? -52 : -22, 62)
-            orb(Color(red: 1.0, green: 0.78, blue: 0.62).opacity(0.44), 220,
-                drift ? -150 : -178, drift ? 210 : 180, 56)
-            // fine sparkle dust
-            Canvas { ctx, size in
-                var seed: UInt64 = 88172645463325252
-                func rnd() -> Double {
-                    seed = seed &* 6364136223846793005 &+ 1442695040888963407
-                    return Double(seed >> 33) / Double(1 << 31)
-                }
-                for _ in 0..<70 {
-                    let x = rnd() * size.width
-                    let y = rnd() * size.height
-                    let r = 0.7 + rnd() * 1.5
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
-                             with: .color(.white.opacity(0.25 + rnd() * 0.45)))
-                }
-            }
+            orb(Color.naiPink.opacity(0.62), 460, -130, -320)
+            orb(Color.naiPurple.opacity(0.55), 500, 150, 320)
+            orb(Color(red: 0.45, green: 0.82, blue: 1.0).opacity(0.45), 340, 110, -40)
+            orb(Color(red: 1.0, green: 0.76, blue: 0.60).opacity(0.36), 280, -160, 200)
         }
         .ignoresSafeArea()
-        .onAppear {
-            withAnimation(.easeInOut(duration: 8).repeatForever(autoreverses: true)) {
-                drift = true
-            }
-        }
     }
-    private func orb(_ color: Color, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat, _ blur: CGFloat) -> some View {
-        Circle().fill(color).frame(width: size, height: size).blur(radius: blur).offset(x: x, y: y)
+    // Radial gradient instead of blurred circle: no offscreen blur pass, 60fps tab switching.
+    private func orb(_ color: Color, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat) -> some View {
+        Circle()
+            .fill(RadialGradient(colors: [color, color.opacity(0)],
+                                 center: .center, startRadius: 0, endRadius: size / 2))
+            .frame(width: size, height: size)
+            .offset(x: x, y: y)
     }
 }
-
 
 // MARK: - History store (已拼)
 struct HistoryItem: Identifiable, Equatable {
@@ -190,7 +170,7 @@ struct DrawerTabBar: View {
                         colors: [.white, Color.naiPink.opacity(0.7),
                                  Color(red:0.4,green:0.85,blue:1).opacity(0.7), .white.opacity(0.6)],
                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.4))
-                    .shadow(color: Color.naiPink.opacity(0.35), radius: 14, x: 0, y: 5)
+                    .shadow(color: Color.naiPink.opacity(0.25), radius: 9, x: 0, y: 4)
                     .frame(width: seg - 8, height: 58)
                     .scaleEffect(dragX == 0 ? 1.0 : 1.10)
                     .offset(x: x + 4)
@@ -200,7 +180,7 @@ struct DrawerTabBar: View {
                 }
             }
             .frame(height: 66)
-            .shadow(color: Color.naiPink.opacity(0.22), radius: 22, x: 0, y: 10)
+            .shadow(color: Color.naiPink.opacity(0.18), radius: 14, x: 0, y: 7)
             .gesture(DragGesture(minimumDistance: 4)
                 .updating($dragX) { v, state, _ in state = v.translation.width }
                 .onEnded { v in
