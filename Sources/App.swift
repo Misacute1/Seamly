@@ -114,14 +114,14 @@ enum HistoryStore {
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }
-    static func save(_ data: Data) -> URL? {
-        let url = dir.appendingPathComponent("StitchCap-\(Int(Date().timeIntervalSince1970)).png")
+    static func save(_ data: Data, ext: String = "png") -> URL? {
+        let url = dir.appendingPathComponent("StitchCap-\(Int(Date().timeIntervalSince1970)).\(ext)")
         do { try data.write(to: url); return url } catch { return nil }
     }
     static func load() -> [HistoryItem] {
         let fm = FileManager.default
         let urls = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
-        return urls.filter { $0.pathExtension.lowercased() == "png" }.map { u in
+        return urls.filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) }.map { u in
             let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             var w = 0, h = 0
             if let src = CGImageSourceCreateWithURL(u as CFURL, nil),
@@ -258,13 +258,28 @@ final class BatchStore: ObservableObject {
 
 struct DrawerTabBar: View {
     @Binding var tab: Int
-    @Namespace private var ns
-    @GestureState private var dragX: CGFloat = 0
+    @State private var drag: CGFloat = 0
+    @State private var dragging = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var pillX: CGFloat {
+        let base: CGFloat = tab == 0 ? -58 : 58
+        return min(max(base + drag, -58), 58)
+    }
+    private var effectiveTab: Int { pillX > 0 ? 1 : 0 }
     var body: some View {
         ZStack {
             Capsule().fill(LinearGradient(colors: [.white.opacity(0.52), .white.opacity(0.34)], startPoint: .top, endPoint: .bottom))
             Capsule().strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
+            // Glass selected pill follows the finger, snaps on release
+            ZStack {
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.38)], startPoint: .top, endPoint: .bottom))
+                Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .center)).padding(1.5)
+            }
+            .frame(width: 116, height: 56)
+            .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 2)
+            .offset(x: pillX)
+            .animation(dragging ? nil : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)), value: pillX)
             HStack(spacing: 0) {
                 tabLabel(0, "拼图", "rectangle.on.rectangle")
                 tabLabel(1, "已拼", "photo")
@@ -273,43 +288,27 @@ struct DrawerTabBar: View {
         }
         .frame(width: 240, height: 64)
         .shadow(color: Color.black.opacity(0.07), radius: 20, x: 0, y: 6)
-        .offset(x: min(max(dragX * 0.25, -14), 14))
-        .gesture(DragGesture(minimumDistance: 12)
-            .updating($dragX) { v, s, _ in s = v.translation.width }
+        .contentShape(Capsule())
+        .simultaneousGesture(DragGesture(minimumDistance: 6)
+            .onChanged { v in dragging = true; drag = v.translation.width }
             .onEnded { v in
-                if v.translation.width < -28 { setTab(1) }
-                else if v.translation.width > 28 { setTab(0) }
+                let target = pillX + v.predictedEndTranslation.width * 0.15 > 0 ? 1 : 0
+                dragging = false
+                withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)) {
+                    tab = target; drag = 0
+                }
             })
     }
     private func setTab(_ i: Int) {
-        withAnimation(reduceMotion ? .easeOut(duration: 0.2)
-                      : .spring(response: 0.38, dampingFraction: 0.86)) { tab = i }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)) { tab = i; drag = 0 }
     }
     private func tabLabel(_ i: Int, _ title: String, _ icon: String) -> some View {
         Button { setTab(i) } label: {
-            ZStack {
-                if tab == i {
-                    ZStack {
-                        Capsule()
-                            .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.38)],
-                                                 startPoint: .top, endPoint: .bottom))
-                        Capsule()
-                            .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.35)],
-                                                         startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
-                        Capsule()
-                            .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
-                                                 startPoint: .top, endPoint: .center))
-                            .padding(1.5)
-                    }
-                    .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 2)
-                    .matchedGeometryEffect(id: "tabPill", in: ns)
-                }
-                VStack(spacing: 3) {
-                    Image(systemName: icon).font(.system(size: 18, weight: .light))
-                    Text(title).font(.yayuan(12))
-                }
-                .foregroundStyle(tab == i ? Color.accentBlue : Color.ink)
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 18, weight: .light))
+                Text(title).font(.yayuan(12))
             }
+            .foregroundStyle(effectiveTab == i ? Color.accentBlue : Color.ink)
             .frame(width: 116, height: 56)
             .contentShape(Capsule())
         }
@@ -397,7 +396,7 @@ struct GalleryView: View {
                                     .font(.yayuan(13)).foregroundStyle(Color.softInk)
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 8)
-                                Text(item.width > 0 ? "\(item.width) × \(item.height) PNG" : "PNG")
+                                Text(item.width > 0 ? "\(item.width) × \(item.height) \(item.url.pathExtension.uppercased())" : "\(item.url.pathExtension.uppercased())")
                                     .font(.yayuan(8)).foregroundStyle(Color.subGray)
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 3)
@@ -515,6 +514,8 @@ struct ContentView: View {
     @State private var history: [HistoryItem] = []
     @StateObject private var batch = BatchStore()
     @AppStorage("autoAlign") private var autoAlign = true
+    @AppStorage("outputFormat") private var outputFormat = "PNG"
+    @State private var showMenu = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -542,6 +543,7 @@ struct ContentView: View {
             }
             .ignoresSafeArea(edges: .bottom)
             if busy { busyOverlay.transition(.opacity) }
+            if showMenu { glassMenu.transition(.opacity.combined(with: .offset(y: -6))) }
         }
         .dynamicTypeSize(.large)
         .animation(reduceMotion ? .easeOut(duration: 0.2)
@@ -572,19 +574,14 @@ struct ContentView: View {
 
     private var topCapsule: some View {
         HStack(spacing: 18) {
-            Menu {
-                Button("清空已拼历史", role: .destructive) {
-                    for item in history { try? FileManager.default.removeItem(at: item.url) }
-                    history = HistoryStore.load()
-                }
-                Text("拼图 v10 1.8 build 13")
-            } label: {
+            Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) { showMenu.toggle() } } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .regular))
                     .foregroundStyle(Color.accentBlue)
                     .frame(width: 24, height: 44)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .light))
@@ -597,6 +594,60 @@ struct ContentView: View {
         .padding(.horizontal, 11)
         .frame(width: 79, height: 44)
         .glassCard(radius: 22)
+    }
+
+    // MARK: Custom white glass menu (no system grey menu)
+
+    private var glassMenu: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.001).ignoresSafeArea()
+                .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showMenu = false } }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("输出格式").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+                ForEach(["PNG", "JPG"], id: \.self) { fmt in
+                    Button {
+                        outputFormat = fmt
+                        withAnimation(.easeOut(duration: 0.18)) { showMenu = false }
+                    } label: {
+                        HStack {
+                            Text(fmt).font(.yayuan(16)).foregroundStyle(Color.softInk)
+                            Spacer()
+                            if outputFormat == fmt {
+                                Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color.accentBlue)
+                            }
+                        }
+                        .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Rectangle().fill(Color(red: 0.85, green: 0.85, blue: 0.88).opacity(0.6))
+                    .frame(height: 0.7).padding(.horizontal, 16).padding(.vertical, 6)
+                Button {
+                    for item in history { try? FileManager.default.removeItem(at: item.url) }
+                    history = HistoryStore.load()
+                    withAnimation(.easeOut(duration: 0.18)) { showMenu = false }
+                } label: {
+                    Text("清空已拼历史").font(.yayuan(16)).foregroundStyle(.red)
+                        .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Text("拼图 v10 1.8 build 14").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
+            }
+            .frame(width: 220)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(LinearGradient(colors: [.white.opacity(0.82), .white.opacity(0.66)], startPoint: .top, endPoint: .bottom))
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+                }
+            }
+            .shadow(color: Color.black.opacity(0.10), radius: 24, x: 0, y: 8)
+            .padding(.trailing, 16).padding(.top, 64)
+        }
     }
 
     // MARK: 拼图 page
@@ -826,7 +877,7 @@ struct ContentView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
                         }.buttonStyle(PressableStyle())
                         ShareLink(item: url) {
-                            Text("分享 PNG").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                            Text("分享 \(outputFormat)").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
                                 .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
                         }.buttonStyle(PressableStyle())
                     }
@@ -930,13 +981,15 @@ struct ContentView: View {
                 result = ui
                 shotCount = imgs.count
                 zoom = 1; lastZoom = 1
-                if let data = ui.pngData(), let url = HistoryStore.save(data) {
+                let isJPG = outputFormat == "JPG"
+                if let data = isJPG ? ui.jpegData(compressionQuality: 0.95) : ui.pngData(),
+                   let url = HistoryStore.save(data, ext: isJPG ? "jpg" : "png") {
                     resultURL = url
                     resultBytes = data.count
                     history = HistoryStore.load()
                 }
                 seamDetail = zip(dys, methods).map { "\($0.0)(\($0.1))" }.joined(separator: "  ")
-                status = "拼好了 原图 PNG 不压缩"
+                status = outputFormat == "JPG" ? "拼好了 JPG 高质量" : "拼好了 原图 PNG 不压缩"
                 savedTick += 1
             case .failure(let message):
                 result = nil
@@ -957,7 +1010,7 @@ struct ContentView: View {
                 _ = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
             }) { ok, _ in
                 DispatchQueue.main.async {
-                    status = ok ? "已保存到相册 原图 PNG" : "保存失败"
+                    status = ok ? "已保存到相册" : "保存失败"
                     if ok { savedTick += 1 }
                 }
             }
