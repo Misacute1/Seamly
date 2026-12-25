@@ -13,7 +13,7 @@ struct StitchApp: App {
 
 // MARK: - Design system (v10 white transparent liquid glass, user-locked sizes)
 // Locked: header 37 / section 25 / card 16 / sub 11 / right blue 13 (card-3)
-// Gallery date 13 / size 8 centered. Drawer 208x56 bottom 22. Top capsule 79x44, gap 18.
+// Gallery date 13 / size 8 centered. Drawer 240x64 bottom 20. Top capsule 79x44, gap 18.
 
 extension Color {
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)          // #111
@@ -157,7 +157,7 @@ final class BatchStore: ObservableObject {
         let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "HH:mm"
         let day = Calendar.current.isDateInToday(last) ? "今天"
             : Calendar.current.isDateInYesterday(last) ? "昨天" : Self.dayText(last)
-        return "\(day) \(f.string(from: first))-\(f.string(from: last)) · 尺寸一致"
+        return "\(day) \(f.string(from: first)) \(f.string(from: last)) 尺寸一致"
     }
     var latestText: String {
         guard let d = latestDate else { return "" }
@@ -254,7 +254,7 @@ final class BatchStore: ObservableObject {
     }
 }
 
-// MARK: - Bottom drawer tab bar (208x56, bottom 22, selected pill 96x48 inset 4)
+// MARK: - Bottom drawer tab bar (240x64, bottom 20, selected pill 116x56 inset 4)
 
 struct DrawerTabBar: View {
     @Binding var tab: Int
@@ -271,7 +271,7 @@ struct DrawerTabBar: View {
             }
             .padding(4)
         }
-        .frame(width: 208, height: 56)
+        .frame(width: 240, height: 64)
         .shadow(color: Color.black.opacity(0.07), radius: 20, x: 0, y: 6)
         .offset(x: min(max(dragX * 0.25, -14), 14))
         .gesture(DragGesture(minimumDistance: 12)
@@ -293,13 +293,13 @@ struct DrawerTabBar: View {
                         .fill(Color.white.opacity(0.88))
                         .matchedGeometryEffect(id: "tabPill", in: ns)
                 }
-                VStack(spacing: 2) {
-                    Image(systemName: icon).font(.system(size: 15, weight: .light))
-                    Text(title).font(.yayuan(11))
+                VStack(spacing: 3) {
+                    Image(systemName: icon).font(.system(size: 18, weight: .light))
+                    Text(title).font(.yayuan(12))
                 }
                 .foregroundStyle(tab == i ? Color.accentBlue : Color.ink)
             }
-            .frame(width: 100, height: 48)
+            .frame(width: 116, height: 56)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -386,7 +386,7 @@ struct GalleryView: View {
                                     .font(.yayuan(13)).foregroundStyle(Color.softInk)
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 8)
-                                Text(item.width > 0 ? "\(item.width) × \(item.height) · PNG" : "PNG")
+                                Text(item.width > 0 ? "\(item.width) × \(item.height) PNG" : "PNG")
                                     .font(.yayuan(8)).foregroundStyle(Color.subGray)
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 3)
@@ -441,7 +441,7 @@ struct HistoryDetail: View {
                             zoom = zoom > 1 ? 1 : 2; lastZoom = zoom
                         }
                     }
-                    Text("\(img.cgImage?.width ?? 0) × \(img.cgImage?.height ?? 0) · \(max(1, item.bytes / 1024)) KB · 双指缩放")
+                    Text("\(img.cgImage?.width ?? 0) × \(img.cgImage?.height ?? 0) \(max(1, item.bytes / 1024)) KB 双指缩放")
                         .font(.yayuan(11)).foregroundStyle(Color.subGray)
                 }
                 if !status.isEmpty {
@@ -522,12 +522,12 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
-                .padding(.bottom, 110)
+                .padding(.bottom, 118)
             }
             VStack {
                 Spacer()
                 DrawerTabBar(tab: $tab)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, 20)
             }
             .ignoresSafeArea(edges: .bottom)
             if busy { busyOverlay.transition(.opacity) }
@@ -553,7 +553,7 @@ struct ContentView: View {
         .alert("截图提示", isPresented: $showTip) {
             Button("知道了", role: .cancel) {}
         } message: {
-            Text("请用同一台手机的截图，尺寸一致；按顺序截，每次滚动约半屏，保留几行重叠。")
+            Text("请用同一台手机的截图 尺寸一致 按顺序截 每次滚动约半屏 保留几行重叠")
         }
     }
 
@@ -566,7 +566,7 @@ struct ContentView: View {
                     for item in history { try? FileManager.default.removeItem(at: item.url) }
                     history = HistoryStore.load()
                 }
-                Text("拼图 v10 · 1.8 (11)")
+                Text("拼图 v10 1.8 build 12")
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .regular))
@@ -603,7 +603,7 @@ struct ContentView: View {
             HStack(alignment: .center, spacing: 8) {
                 Text("最近一批截图").font(.yayuan(25)).foregroundStyle(Color.ink)
                 if !batch.assets.isEmpty {
-                    Text("· \(batch.latestText)").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
+                    Text("\(batch.latestText)").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                 }
             }
             .padding(.bottom, 12)
@@ -643,7 +643,7 @@ struct ContentView: View {
     private var batchCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !batch.assets.isEmpty {
-                Text("同批截图 · \(batch.assets.count) 张")
+                Text("同批截图 \(batch.assets.count) 张")
                     .font(.yayuan(16)).foregroundStyle(Color.softInk)
                 Text(batch.rangeText).font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.top, -8)
@@ -679,7 +679,7 @@ struct ContentView: View {
                      ? "授权相册后可一键选同批截图" : "暂无同批截图")
                     .font(.yayuan(16)).foregroundStyle(Color.softInk)
                 Text(batch.auth == .denied || batch.auth == .restricted
-                     ? "也可以用下面手动选择截图" : "截几张再回来，或用下面手动选择")
+                     ? "也可以用下面手动选择截图" : "截几张再回来 或用下面手动选择")
                     .font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.top, -8)
                 if batch.auth == .denied || batch.auth == .restricted {
@@ -703,7 +703,7 @@ struct ContentView: View {
     private var listCard: some View {
         VStack(spacing: 0) {
             row(icon: "photo", iconBlue: true, title: "选择截图",
-                sub: "从相册按顺序选，最多 20 张") {
+                sub: "从相册按顺序选 最多 20 张") {
                 PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                     Text("选择").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                         .padding(.horizontal, 16).frame(height: 32).glassCard(radius: 16)
@@ -721,7 +721,7 @@ struct ContentView: View {
             }
             divider
             row(icon: "iphone", iconBlue: false, title: "同一台手机的截图",
-                sub: "尺寸一致 · 原图 PNG") {
+                sub: "尺寸一致 原图 PNG") {
                 Button { showTip = true } label: {
                     Text("提示").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                         .padding(.horizontal, 16).frame(height: 32).glassCard(radius: 16)
@@ -793,7 +793,7 @@ struct ContentView: View {
                 }
                 HStack(spacing: 8) {
                     if let cg = r.cgImage {
-                        Text("\(cg.width) × \(cg.height) · \(shotCount) 张 · \(byteText)")
+                        Text("\(cg.width) × \(cg.height) \(shotCount) 张 \(byteText)")
                             .font(.yayuan(11)).foregroundStyle(Color.subGray)
                     }
                     Spacer()
@@ -834,9 +834,9 @@ struct ContentView: View {
 
     private var tipsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            tipRow("1", "按顺序截图，每次滚动约半屏，保留几行重叠")
-            tipRow("2", "同批截图点「一键合成」，不用逐张选")
-            tipRow("3", "合成后保存原图 PNG，不压缩、无水印")
+            tipRow("1", "按顺序截图 每次滚动约半屏 保留几行重叠")
+            tipRow("2", "同批截图点一键合成 不用逐张选")
+            tipRow("3", "合成后保存原图 PNG 不压缩 无水印")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -879,7 +879,7 @@ struct ContentView: View {
         busy = true; busyProgress = 0; status = ""
         var imgs: [CGImage] = []
         for (i, item) in v.enumerated() {
-            busyStage = "读取截图 \(i + 1)/\(v.count)"
+            busyStage = "读取截图 \(i + 1) \(v.count)"
             busyProgress = Double(i) / Double(max(v.count, 1)) * 0.5
             if let data = try? await item.loadTransferable(type: Data.self),
                let ui = UIImage(data: data), let cg = ui.cgImage {
@@ -896,7 +896,7 @@ struct ContentView: View {
         busyStage = "读取同批截图"
         let imgs = await batch.originalImages { done, total in
             Task { @MainActor in
-                busyStage = "读取同批截图 \(done)/\(total)"
+                busyStage = "读取同批截图 \(done) \(total)"
                 busyProgress = Double(done) / Double(max(total, 1)) * 0.5
             }
         }
@@ -925,7 +925,7 @@ struct ContentView: View {
                     history = HistoryStore.load()
                 }
                 seamDetail = zip(dys, methods).map { "\($0.0)(\($0.1))" }.joined(separator: "  ")
-                status = "拼好了，原图 PNG 不压缩"
+                status = "拼好了 原图 PNG 不压缩"
                 savedTick += 1
             case .failure(let message):
                 result = nil
@@ -946,7 +946,7 @@ struct ContentView: View {
                 _ = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
             }) { ok, _ in
                 DispatchQueue.main.async {
-                    status = ok ? "已保存到相册，原图 PNG" : "保存失败"
+                    status = ok ? "已保存到相册 原图 PNG" : "保存失败"
                     if ok { savedTick += 1 }
                 }
             }
@@ -1344,7 +1344,7 @@ func findDY(a: CGImage, b: CGImage, ocrA: [OCRLine], ocrB: [OCRLine],
             return (pdy, "像素")
         }
         if abs(dy - pixel.weakDY) <= 6 && pixel.best < 400 {
-            return (refineDY(a: a, b: b, dy: dy, cache: cache, idxA: idxA, idxB: idxB), "文字+像素")
+            return (refineDY(a: a, b: b, dy: dy, cache: cache, idxA: idxA, idxB: idxB), "文字 像素")
         }
         return nil
     case .none:
