@@ -10,7 +10,7 @@ struct StitchApp: App {
     }
 }
 
-// MARK: - Design system (v6)
+// MARK: - Design system (v7 bold type)
 
 extension Color {
     static let naiPink = Color(red: 1.0, green: 0.42, blue: 0.66)
@@ -235,16 +235,16 @@ struct ContentView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("拼长图")
-                    .font(.yayuan(32))
+                    .font(.yayuan(33))
                     .foregroundStyle(LinearGradient(colors: [Color.naiDeep, Color.naiViolet],
                                                     startPoint: .leading, endPoint: .trailing))
-                Text("˚✧₊+ Nai +₊✧˚ · v6 液态玻璃")
-                    .font(.yayuan(13))
+                Text("˚✧₊+ Nai +₊✧˚ · v7 液态玻璃")
+                    .font(.yayuan(13.5))
                     .foregroundStyle(Color.naiInk.opacity(0.55))
             }
             Spacer()
             Text("PNG\n原图")
-                .font(.yayuan(11))
+                .font(.yayuan(11.5))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.naiViolet)
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -279,10 +279,10 @@ struct ContentView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "hand.pinch.fill").font(.caption2)
                         Text("双指缩放 双击放大 检查接缝")
-                            .font(.yayuan(12))
+                            .font(.yayuan(12.5))
                         Spacer()
                         Text("\(Int(zoom * 100))%")
-                            .font(.yayuan(12))
+                            .font(.yayuan(12.5))
                             .contentTransition(.numericText())
                     }
                     .foregroundStyle(Color.naiInk.opacity(0.5))
@@ -294,10 +294,10 @@ struct ContentView: View {
                 VStack(spacing: 16) {
                     emptyArt
                     Text("选几张截图 拼成一张长图")
-                        .font(.yayuan(19))
+                        .font(.yayuan(20))
                         .foregroundStyle(Color.naiDeep.opacity(0.88))
                     Text("自动找重叠行对齐 · 原图 PNG 不压缩 · 无水印")
-                        .font(.yayuan(13))
+                        .font(.yayuan(13.5))
                         .foregroundStyle(Color.naiInk.opacity(0.52))
                 }
                 .frame(maxWidth: .infinity)
@@ -355,7 +355,7 @@ struct ContentView: View {
         .overlay(alignment: .bottomLeading) {
             if showDetail && !seamDetail.isEmpty {
                 Text("接缝位移 \(seamDetail)")
-                    .font(.yayuan(11))
+                    .font(.yayuan(11.5))
                     .foregroundStyle(Color.naiInk.opacity(0.6))
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .glassCard(radius: 14)
@@ -376,7 +376,7 @@ struct ContentView: View {
     private func chip(_ icon: String, _ text: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon).font(.caption2.weight(.bold))
-            Text(text).font(.yayuan(12))
+            Text(text).font(.yayuan(12.5))
         }
         .foregroundStyle(Color.naiInk.opacity(0.78))
         .padding(.horizontal, 11).padding(.vertical, 7)
@@ -392,7 +392,7 @@ struct ContentView: View {
                                                 startPoint: .top, endPoint: .bottom))
                 .symbolEffect(.bounce, value: status)
             Text(status)
-                .font(.yayuan(13.5))
+                .font(.yayuan(14))
                 .foregroundStyle(Color.naiInk.opacity(0.78))
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
@@ -408,7 +408,7 @@ struct ContentView: View {
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.title3.weight(.semibold))
                 Text(result == nil ? "选择截图" : "重新选择截图")
-                    .font(.yayuan(19))
+                    .font(.yayuan(20))
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
@@ -436,7 +436,7 @@ struct ContentView: View {
             if let url = resultURL {
                 Button { saveToPhotos(url) } label: {
                     Label("保存到相册", systemImage: "square.and.arrow.down.fill")
-                        .font(.yayuan(16))
+                        .font(.yayuan(17))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 17)
@@ -449,7 +449,7 @@ struct ContentView: View {
                 .buttonStyle(PressableStyle())
                 ShareLink(item: url) {
                     Label("分享 PNG", systemImage: "square.and.arrow.up.fill")
-                        .font(.yayuan(16))
+                        .font(.yayuan(17))
                         .foregroundStyle(Color.naiDeep)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 17)
@@ -463,7 +463,7 @@ struct ContentView: View {
     private var tipsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("怎么拼最稳", systemImage: "wand.and.stars")
-                .font(.yayuan(15))
+                .font(.yayuan(16))
                 .foregroundStyle(Color.naiDeep.opacity(0.88))
             tipRow("1", "从上往下按顺序截图 每张滚动约半屏")
             tipRow("2", "相邻两张保留几行相同内容当重叠")
@@ -477,14 +477,14 @@ struct ContentView: View {
     private func tipRow(_ n: String, _ text: String) -> some View {
         HStack(spacing: 11) {
             Text(n)
-                .font(.yayuan(12))
+                .font(.yayuan(12.5))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
                                                          startPoint: .top, endPoint: .bottom)))
                 .shadow(color: Color.naiPink.opacity(0.4), radius: 5, x: 0, y: 2)
             Text(text)
-                .font(.yayuan(13.5))
+                .font(.yayuan(14))
                 .foregroundStyle(Color.naiInk.opacity(0.68))
             Spacer(minLength: 0)
         }
@@ -492,7 +492,7 @@ struct ContentView: View {
 
     private var footer: some View {
         Text("˚✧₊+ Nai +₊✧˚ 为夜夜做的拼长图")
-            .font(.yayuan(12))
+            .font(.yayuan(12.5))
             .foregroundStyle(Color.naiInk.opacity(0.42))
             .padding(.top, 2)
     }
@@ -506,10 +506,10 @@ struct ContentView: View {
                 ProgressView().controlSize(.large).tint(Color.naiPink)
             }
             Text("正在拼接")
-                .font(.yayuan(18))
+                .font(.yayuan(19))
                 .foregroundStyle(Color.naiDeep)
             Text(busyStage)
-                .font(.yayuan(13))
+                .font(.yayuan(13.5))
                 .foregroundStyle(Color.naiInk.opacity(0.55))
                 .contentTransition(.opacity)
                 .animation(.easeInOut(duration: 0.25), value: busyStage)
