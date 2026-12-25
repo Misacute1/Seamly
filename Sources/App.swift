@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import Photos
 import Vision
+import ImageIO
 
 @main
 struct StitchApp: App {
@@ -10,98 +11,85 @@ struct StitchApp: App {
     }
 }
 
-// MARK: - Design system (v9 Seal-style clear native glass)
+// MARK: - Design system (v10 white transparent liquid glass, user-locked sizes)
+// Locked: header 37 / section 25 / card 16 / sub 11 / right blue 13 (card-3)
+// Gallery date 13 / size 8 centered. Drawer 208x56 bottom 22. Top capsule 79x44, gap 18.
 
 extension Color {
-    static let naiPink = Color(red: 1.0, green: 0.42, blue: 0.66)
-    static let naiRose = Color(red: 1.0, green: 0.62, blue: 0.78)
-    static let naiPurple = Color(red: 0.58, green: 0.42, blue: 0.98)
-    static let naiViolet = Color(red: 0.42, green: 0.30, blue: 0.88)
-    static let naiDeep = Color(red: 0.15, green: 0.07, blue: 0.23)
-    static let naiInk = Color(red: 0.24, green: 0.13, blue: 0.34)
+    static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)          // #111
+    static let softInk = Color(red: 0.10, green: 0.10, blue: 0.12)      // #1A1A1E
+    static let subGray = Color(red: 0.54, green: 0.54, blue: 0.56)      // #8A8A8E
+    static let accentBlue = Color(red: 0.04, green: 0.52, blue: 1.0)    // #0A84FF
 }
 
 extension Font {
-    // Embedded subset of 浪漫雅圆 Serif (UI glyphs only, ~100KB)
+    // 浪漫雅圆 Serif, no synthetic heavy. Sizes are user-locked; relativeTo keeps
+    // capped Dynamic Type scaling (.small ... .xxLarge on root).
     static func yayuan(_ size: CGFloat) -> Font {
-        .custom("YaYuanSerif-Medium", size: size).weight(.heavy)
+        .custom("YaYuanSerif-Medium", size: size, relativeTo: .body)
     }
 }
 
 struct GlassCard: ViewModifier {
-    var radius: CGFloat = 30
-    var tint: Double = 0.0
+    var radius: CGFloat = 18
     func body(content: Content) -> some View {
-        content
-            .background {
-                ZStack {
-                    // v8: NO Material (it renders grey over pink).
-                    // Clear glass = translucent white wash only, background orbs shine through.
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [.white.opacity(0.72), .white.opacity(0.46),
-                                     Color.naiRose.opacity(0.07 + tint)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
-                    // diagonal sheen
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [.white.opacity(0.50), .white.opacity(0.0), .white.opacity(0.14)],
-                            startPoint: .top, endPoint: .bottom))
-                    // bright specular rim
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(LinearGradient(
-                            colors: [.white, .white.opacity(0.55),
-                                     Color.naiPink.opacity(0.38),
-                                     Color(red: 0.45, green: 0.85, blue: 1.0).opacity(0.38)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 1.3)
-                }
+        content.background {
+            ZStack {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.24)],
+                                         startPoint: .top, endPoint: .bottom))
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.45), lineWidth: 0.7)
             }
-            .shadow(color: Color.naiDeep.opacity(0.08), radius: 18, x: 0, y: 8)
+        }
+        .shadow(color: Color.black.opacity(0.05), radius: 22, x: 0, y: 6)
     }
 }
 
 extension View {
-    func glassCard(radius: CGFloat = 30, tint: Double = 0.0) -> some View {
-        modifier(GlassCard(radius: radius, tint: tint))
-    }
-    func riseIn(_ shown: Bool, delay: Double) -> some View {
+    func glassCard(radius: CGFloat = 18) -> some View { modifier(GlassCard(radius: radius)) }
+    func riseIn(_ shown: Bool, delay: Double, reduceMotion: Bool) -> some View {
         opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 26)
-            .scaleEffect(shown ? 1 : 0.97)
-            .animation(.spring(response: 0.65, dampingFraction: 0.82).delay(delay), value: shown)
+            .offset(y: (shown || reduceMotion) ? 0 : 16)
+            .animation(reduceMotion ? .easeOut(duration: 0.2)
+                       : .spring(response: 0.45, dampingFraction: 0.88).delay(delay),
+                       value: shown)
     }
 }
 
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.955 : 1.0)
-            .brightness(configuration.isPressed ? 0.05 : 0)
-            .shadow(color: Color.naiPink.opacity(configuration.isPressed ? 0.18 : 0.38),
-                    radius: configuration.isPressed ? 6 : 16, x: 0, y: configuration.isPressed ? 2 : 8)
-            .animation(.spring(response: 0.30, dampingFraction: 0.55), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(configuration.isPressed
+                       ? .easeOut(duration: 0.12)
+                       : .spring(response: 0.32, dampingFraction: 0.62),
+                       value: configuration.isPressed)
     }
 }
 
 struct LiquidBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 1.0, green: 0.975, blue: 0.985),
-                                    Color(red: 0.985, green: 0.96, blue: 1.0),
-                                    Color(red: 0.95, green: 0.97, blue: 1.0)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            orb(Color.naiPink.opacity(0.20), 460, -130, -320)
-            orb(Color.naiPurple.opacity(0.16), 500, 150, 320)
-            orb(Color(red: 0.45, green: 0.82, blue: 1.0).opacity(0.16), 340, 110, -40)
-            orb(Color(red: 1.0, green: 0.76, blue: 0.60).opacity(0.12), 280, -160, 200)
+            LinearGradient(colors: [Color(red: 0.965, green: 0.965, blue: 0.973),
+                                    .white,
+                                    Color(red: 0.973, green: 0.973, blue: 0.98)],
+                           startPoint: .top, endPoint: .bottom)
+            // Neutral grey shapes crossing glass edges so transparency reads.
+            blob(340, -190, -260, 0.16)
+            blob(300, 210, -60, 0.13)
+            blob(380, -220, 260, 0.12)
+            blob(320, 200, 430, 0.14)
         }
         .ignoresSafeArea()
     }
-    // Radial gradient instead of blurred circle: no offscreen blur pass, 60fps tab switching.
-    private func orb(_ color: Color, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat) -> some View {
+    private func blob(_ size: CGFloat, _ x: CGFloat, _ y: CGFloat, _ a: Double) -> some View {
         Circle()
-            .fill(RadialGradient(colors: [color, color.opacity(0)],
+            .fill(RadialGradient(colors: [Color(red: 0.78, green: 0.79, blue: 0.82).opacity(a),
+                                          Color(red: 0.78, green: 0.79, blue: 0.82).opacity(0)],
                                  center: .center, startRadius: 0, endRadius: size / 2))
             .frame(width: size, height: size)
             .offset(x: x, y: y)
@@ -109,12 +97,16 @@ struct LiquidBackground: View {
 }
 
 // MARK: - History store (已拼)
+
 struct HistoryItem: Identifiable, Equatable {
     let url: URL
     let date: Date
     let bytes: Int
+    let width: Int
+    let height: Int
     var id: String { url.path }
 }
+
 enum HistoryStore {
     static var dir: URL {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -131,128 +123,280 @@ enum HistoryStore {
         let urls = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
         return urls.filter { $0.pathExtension.lowercased() == "png" }.map { u in
             let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            return HistoryItem(url: u, date: v?.contentModificationDate ?? .distantPast, bytes: v?.fileSize ?? 0)
+            var w = 0, h = 0
+            if let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+                w = props[kCGImagePropertyPixelWidth] as? Int ?? 0
+                h = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+            }
+            return HistoryItem(url: u, date: v?.contentModificationDate ?? .distantPast,
+                               bytes: v?.fileSize ?? 0, width: w, height: h)
         }.sorted { $0.date > $1.date }
     }
     static func thumb(_ url: URL) -> UIImage? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 600, kCGImageSourceCreateThumbnailWithTransform: true]
+            kCGImageSourceThumbnailMaxPixelSize: 700, kCGImageSourceCreateThumbnailWithTransform: true]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
         return UIImage(cgImage: cg)
     }
 }
-import ImageIO
 
-// MARK: - Liquid glass drawer tab bar
+// MARK: - One-tap same-batch screenshots (PHPhotoLibrary)
+
+@MainActor
+final class BatchStore: ObservableObject {
+    @Published var assets: [PHAsset] = []          // time ascending
+    @Published var thumbs: [String: UIImage] = [:]
+    @Published var auth: PHAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    @Published var loaded = false
+
+    var latestDate: Date? { assets.last?.creationDate }
+    var rangeText: String {
+        guard let first = assets.first?.creationDate, let last = assets.last?.creationDate else { return "" }
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "HH:mm"
+        let day = Calendar.current.isDateInToday(last) ? "今天"
+            : Calendar.current.isDateInYesterday(last) ? "昨天" : Self.dayText(last)
+        return "\(day) \(f.string(from: first))-\(f.string(from: last)) · 尺寸一致"
+    }
+    var latestText: String {
+        guard let d = latestDate else { return "" }
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "HH:mm"
+        if Calendar.current.isDateInToday(d) { return "今天 \(f.string(from: d))" }
+        if Calendar.current.isDateInYesterday(d) { return "昨天 \(f.string(from: d))" }
+        return "\(Self.dayText(d)) \(f.string(from: d))"
+    }
+    static func dayText(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "M月d日"
+        return f.string(from: d)
+    }
+
+    func refresh(requestIfNeeded: Bool = true) {
+        auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if auth == .notDetermined && requestIfNeeded {
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
+                Task { @MainActor in self?.refresh(requestIfNeeded: false) }
+            }
+            return
+        }
+        loaded = true
+        guard auth == .authorized || auth == .limited else { assets = []; return }
+        let opts = PHFetchOptions()
+        opts.predicate = NSPredicate(format: "(mediaSubtype & %d) != 0 AND mediaType == %d AND creationDate > %@",
+                                     PHAssetMediaSubtype.photoScreenshot.rawValue,
+                                     PHAssetMediaType.image.rawValue,
+                                     Date().addingTimeInterval(-7 * 24 * 3600) as NSDate)
+        opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        opts.fetchLimit = 100
+        let fetched = PHAsset.fetchAssets(with: opts)
+        var all: [PHAsset] = []
+        fetched.enumerateObjects { a, _, _ in all.append(a) }
+        assets = Self.group(all)
+        loadThumbs()
+    }
+
+    // Newest-first input. Find newest batch of >=2: adjacent gap <180s, same pixel size, cap 20.
+    static func group(_ desc: [PHAsset]) -> [PHAsset] {
+        var i = 0
+        while i < desc.count {
+            var batch = [desc[i]]
+            var j = i + 1
+            while j < desc.count, batch.count < 20,
+                  let prev = batch.last?.creationDate, let cur = desc[j].creationDate,
+                  prev.timeIntervalSince(cur) < 180,
+                  desc[j].pixelWidth == desc[i].pixelWidth,
+                  desc[j].pixelHeight == desc[i].pixelHeight {
+                batch.append(desc[j]); j += 1
+            }
+            if batch.count >= 2 { return batch.reversed() }
+            i += 1
+        }
+        return []
+    }
+
+    private func loadThumbs() {
+        let mgr = PHImageManager.default()
+        for asset in assets where thumbs[asset.localIdentifier] == nil {
+            let o = PHImageRequestOptions()
+            o.deliveryMode = .opportunistic
+            o.isNetworkAccessAllowed = true
+            mgr.requestImage(for: asset, targetSize: CGSize(width: 150, height: 230),
+                             contentMode: .aspectFill, options: o) { [weak self] img, _ in
+                guard let img else { return }
+                Task { @MainActor in self?.thumbs[asset.localIdentifier] = img }
+            }
+        }
+    }
+
+    func originalImages(progress: @escaping (Int, Int) -> Void) async -> [CGImage] {
+        var out: [CGImage] = []
+        for (idx, asset) in assets.enumerated() {
+            progress(idx, assets.count)
+            if let cg = await Self.original(asset) { out.append(cg) }
+        }
+        progress(assets.count, assets.count)
+        return out
+    }
+
+    private static func original(_ asset: PHAsset) async -> CGImage? {
+        await withCheckedContinuation { cont in
+            let o = PHImageRequestOptions()
+            o.isNetworkAccessAllowed = true
+            o.deliveryMode = .highQualityFormat
+            var resumed = false
+            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: o) { data, _, _, _ in
+                guard !resumed else { return }
+                resumed = true
+                if let data, let ui = UIImage(data: data) { cont.resume(returning: ui.cgImage) }
+                else { cont.resume(returning: nil) }
+            }
+        }
+    }
+}
+
+// MARK: - Bottom drawer tab bar (208x56, bottom 22, selected pill 96x48 inset 4)
+
 struct DrawerTabBar: View {
     @Binding var tab: Int
+    @Namespace private var ns
     @GestureState private var dragX: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let seg = w / 2
-            let base = CGFloat(tab) * seg
-            let x = min(max(base + dragX, 0), seg)
-            ZStack(alignment: .leading) {
-                Capsule().fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.42)],
-                                              startPoint: .top, endPoint: .bottom))
-                Capsule().strokeBorder(LinearGradient(
-                    colors: [.white.opacity(0.95), Color.naiPink.opacity(0.45),
-                             Color(red:0.45,green:0.85,blue:1).opacity(0.45), .white.opacity(0.2)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
-                // selected magnifying refraction capsule, follows finger
-                Capsule()
-                    .fill(LinearGradient(
-                        colors: [.white.opacity(0.96), Color.naiRose.opacity(0.14), .white.opacity(0.78)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(Capsule().strokeBorder(LinearGradient(
-                        colors: [.white, Color.naiPink.opacity(0.7),
-                                 Color(red:0.4,green:0.85,blue:1).opacity(0.7), .white.opacity(0.6)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.4))
-                    .shadow(color: Color.naiPink.opacity(0.25), radius: 9, x: 0, y: 4)
-                    .frame(width: seg - 8, height: 58)
-                    .scaleEffect(dragX == 0 ? 1.0 : 1.10)
-                    .offset(x: x + 4)
-                HStack(spacing: 0) {
-                    tabLabel(0, "拼图", "rectangle.stack.fill", seg)
-                    tabLabel(1, "已拼", "photo.stack.fill", seg)
-                }
+        ZStack {
+            Capsule().fill(.ultraThinMaterial)
+            Capsule().fill(Color.white.opacity(0.34))
+            Capsule().strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.45), lineWidth: 0.7)
+            HStack(spacing: 0) {
+                tabLabel(0, "拼图", "rectangle.on.rectangle")
+                tabLabel(1, "已拼", "photo")
             }
-            .frame(height: 66)
-            .shadow(color: Color.naiPink.opacity(0.18), radius: 14, x: 0, y: 7)
-            .gesture(DragGesture(minimumDistance: 4)
-                .updating($dragX) { v, state, _ in state = v.translation.width }
-                .onEnded { v in
-                    let target = base + v.translation.width + v.predictedEndTranslation.width * 0.25
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
-                        tab = target > seg / 2 ? 1 : 0
-                    }
-                })
-            .animation(.spring(response: 0.42, dampingFraction: 0.78), value: tab)
-            .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.85), value: dragX)
+            .padding(4)
         }
-        .frame(height: 66)
+        .frame(width: 208, height: 56)
+        .shadow(color: Color.black.opacity(0.07), radius: 20, x: 0, y: 6)
+        .offset(x: min(max(dragX * 0.25, -14), 14))
+        .gesture(DragGesture(minimumDistance: 12)
+            .updating($dragX) { v, s, _ in s = v.translation.width }
+            .onEnded { v in
+                if v.translation.width < -28 { setTab(1) }
+                else if v.translation.width > 28 { setTab(0) }
+            })
     }
-    private func tabLabel(_ i: Int, _ title: String, _ icon: String, _ seg: CGFloat) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { tab = i }
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 21, weight: .bold))
-                Text(title).font(.yayuan(13))
+    private func setTab(_ i: Int) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2)
+                      : .spring(response: 0.38, dampingFraction: 0.86)) { tab = i }
+    }
+    private func tabLabel(_ i: Int, _ title: String, _ icon: String) -> some View {
+        Button { setTab(i) } label: {
+            ZStack {
+                if tab == i {
+                    Capsule()
+                        .fill(Color.white.opacity(0.72))
+                        .matchedGeometryEffect(id: "tabPill", in: ns)
+                }
+                VStack(spacing: 2) {
+                    Image(systemName: icon).font(.system(size: 17, weight: .regular))
+                    Text(title).font(.yayuan(11))
+                }
+                .foregroundStyle(tab == i ? Color.accentBlue : Color.ink)
             }
-            .foregroundStyle(tab == i ? Color.naiViolet : Color.naiInk.opacity(0.55))
-            .scaleEffect(tab == i ? 1.08 : 1.0)
-            .frame(width: seg, height: 66)
-            .contentShape(Rectangle())
+            .frame(width: 100, height: 48)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - 已拼 gallery (iOS Photos style)
+// MARK: - 已拼 gallery
+
 struct GalleryView: View {
     @Binding var items: [HistoryItem]
+    @Binding var tab: Int
+    var topCapsule: AnyView
     @State private var selected: HistoryItem?
+    @State private var query = ""
+    @Namespace private var ns
+
+    private var filtered: [HistoryItem] {
+        guard !query.isEmpty else { return items }
+        return items.filter { Self.dateText($0.date).contains(query) }
+    }
+    static func dateText(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "M月d日 HH:mm"
+        return f.string(from: d)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("已拼").font(.yayuan(34)).foregroundStyle(Color.naiDeep)
-                    Text("\(items.count) 张长图").font(.yayuan(14)).foregroundStyle(Color.naiInk.opacity(0.55))
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center) {
+                Text("已拼").font(.yayuan(37)).foregroundStyle(Color.ink)
                 Spacer()
+                topCapsule
             }
-            if items.isEmpty {
-                VStack(spacing: 14) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 42, weight: .medium))
-                        .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple], startPoint: .top, endPoint: .bottom))
-                    Text("还没有拼好的长图").font(.yayuan(19)).foregroundStyle(Color.naiDeep.opacity(0.85))
-                    Text("去拼图栏选截图 拼好会自动存到这里").font(.yayuan(13.5)).foregroundStyle(Color.naiInk.opacity(0.5))
+            .padding(.bottom, 16)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(Color.subGray)
+                TextField("搜索长图", text: $query)
+                    .font(.yayuan(13)).foregroundStyle(Color.ink)
+                    .autocorrectionDisabled()
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .glassCard(radius: 22)
+            .padding(.bottom, 16)
+            HStack(alignment: .center) {
+                Text("图库").font(.yayuan(25)).foregroundStyle(Color.ink)
+                Spacer()
+                Text("共 \(filtered.count) 张").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
+            }
+            .padding(.bottom, 12)
+            if filtered.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 34, weight: .light)).foregroundStyle(Color.subGray)
+                    Text(items.isEmpty ? "还没有拼好的长图" : "没搜到长图")
+                        .font(.yayuan(16)).foregroundStyle(Color.softInk)
+                    Text("拼好会自动存到这里").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    Button { tab = 0 } label: {
+                        Text("去拼一张").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                            .frame(width: 180, height: 44).glassCard(radius: 22)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .padding(.top, 6)
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 70).glassCard()
+                .frame(maxWidth: .infinity).padding(.vertical, 44).glassCard()
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
-                    ForEach(items) { item in
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                    GridItem(.flexible(), spacing: 12)], spacing: 20) {
+                    ForEach(filtered) { item in
                         Button { selected = item } label: {
-                            Group {
-                                if let t = HistoryStore.thumb(item.url) {
-                                    Image(uiImage: t).resizable().scaledToFill()
-                                } else {
-                                    Color.naiRose.opacity(0.3)
+                            VStack(spacing: 0) {
+                                Group {
+                                    if let t = HistoryStore.thumb(item.url) {
+                                        Image(uiImage: t).resizable().scaledToFill()
+                                    } else { Color.white.opacity(0.5) }
                                 }
+                                .frame(minWidth: 0, maxWidth: .infinity)
+                                .frame(height: 112)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.4), lineWidth: 0.7))
+                                .matchedGeometryEffect(id: item.id, in: ns)
+                                Text(Self.dateText(item.date))
+                                    .font(.yayuan(13)).foregroundStyle(Color.softInk)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.top, 8)
+                                Text(item.width > 0 ? "\(item.width) × \(item.height) · PNG" : "PNG")
+                                    .font(.yayuan(8)).foregroundStyle(Color.subGray)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.top, 3)
                             }
-                            .frame(minWidth: 0, maxWidth: .infinity)
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipped()
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle())
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
         }
         .sheet(item: $selected) { item in
@@ -278,10 +422,10 @@ struct HistoryDetail: View {
             LiquidBackground()
             VStack(spacing: 14) {
                 HStack {
-                    Text("长图").font(.yayuan(24)).foregroundStyle(Color.naiDeep)
+                    Text("长图").font(.yayuan(25)).foregroundStyle(Color.ink)
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.naiInk.opacity(0.5))
+                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.subGray)
                     }.buttonStyle(.plain)
                 }
                 if let img = UIImage(contentsOfFile: item.url.path) {
@@ -299,32 +443,27 @@ struct HistoryDetail: View {
                         }
                     }
                     Text("\(img.cgImage?.width ?? 0) × \(img.cgImage?.height ?? 0) · \(max(1, item.bytes / 1024)) KB · 双指缩放")
-                        .font(.yayuan(13)).foregroundStyle(Color.naiInk.opacity(0.55))
+                        .font(.yayuan(11)).foregroundStyle(Color.subGray)
                 }
                 if !status.isEmpty {
-                    Text(status).font(.yayuan(13.5)).foregroundStyle(Color.naiViolet)
+                    Text(status).font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                 }
                 HStack(spacing: 12) {
                     Button { save() } label: {
-                        Label("保存到相册", systemImage: "square.and.arrow.down.fill")
-                            .font(.yayuan(16)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 16)
-                            .background(LinearGradient(colors: [Color.naiPink, Color.naiPurple], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        Text("保存到相册").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
                     }.buttonStyle(PressableStyle())
                     ShareLink(item: item.url) {
-                        Label("分享", systemImage: "square.and.arrow.up.fill")
-                            .font(.yayuan(16)).foregroundStyle(Color.naiDeep)
-                            .frame(maxWidth: .infinity).padding(.vertical, 16).glassCard(radius: 22, tint: 0.08)
+                        Text("分享").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
                     }.buttonStyle(PressableStyle())
                     Button(role: .destructive) { confirmDelete = true } label: {
-                        Image(systemName: "trash.fill").font(.title3)
-                            .foregroundStyle(.red)
-                            .frame(width: 56).padding(.vertical, 16).glassCard(radius: 22)
+                        Image(systemName: "trash").font(.system(size: 16)).foregroundStyle(.red)
+                            .frame(width: 56, height: 44).glassCard(radius: 22)
                     }.buttonStyle(PressableStyle())
                 }
             }
-            .padding(20)
+            .padding(16)
         }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive) { onDelete() }
@@ -352,406 +491,448 @@ struct ContentView: View {
     @State private var resultBytes = 0
     @State private var seamDetail = ""
     @State private var shotCount = 0
-    @State private var status = "按顺序选截图 每张滚动约半屏到三分之二屏 保留重叠行"
+    @State private var status = ""
     @State private var busy = false
     @State private var busyStage = ""
+    @State private var busyProgress: Double = 0
     @State private var appeared = false
     @State private var savedTick = 0
     @State private var zoom: CGFloat = 1
     @State private var lastZoom: CGFloat = 1
     @State private var showDetail = false
+    @State private var showTip = false
     @State private var tab = 0
     @State private var history: [HistoryItem] = []
+    @StateObject private var batch = BatchStore()
+    @AppStorage("autoAlign") private var autoAlign = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
             LiquidBackground()
-            ScrollView {
-                if tab == 1 {
-                    GalleryView(items: $history)
-                        .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 120)
-                        .transition(.opacity)
-                } else {
-                VStack(spacing: 22) {
-                    header.riseIn(appeared, delay: 0.00)
-                    previewCard.riseIn(appeared, delay: 0.07)
-                    if result != nil { metaChips.riseIn(appeared, delay: 0.10) }
-                    statusPill.riseIn(appeared, delay: 0.14)
-                    pickerButton.riseIn(appeared, delay: 0.20)
-                    if resultURL != nil {
-                        actionRow.transition(.move(edge: .bottom).combined(with: .opacity))
+            ScrollView(showsIndicators: false) {
+                Group {
+                    if tab == 1 {
+                        GalleryView(items: $history, tab: $tab, topCapsule: AnyView(topCapsule))
+                            .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : 14)))
+                    } else {
+                        stitchPage
+                            .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : -14)))
                     }
-                    tipsCard.riseIn(appeared, delay: 0.27)
-                    footer.riseIn(appeared, delay: 0.33)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 16)
                 .padding(.top, 10)
-                .padding(.bottom, 120)
-                }
+                .padding(.bottom, 110)
             }
             VStack {
                 Spacer()
                 DrawerTabBar(tab: $tab)
-                    .padding(.horizontal, 44)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, 22)
             }
-            .scrollIndicators(.hidden)
-            if busy {
-                busyOverlay.transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
+            .ignoresSafeArea(edges: .bottom)
+            if busy { busyOverlay.transition(.opacity) }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: busy)
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: resultURL)
+        .dynamicTypeSize(.small ... .xxLarge)
+        .animation(reduceMotion ? .easeOut(duration: 0.2)
+                   : .spring(response: 0.38, dampingFraction: 0.86), value: tab)
+        .animation(.easeOut(duration: 0.2), value: busy)
         .sensoryFeedback(.success, trigger: savedTick)
-        .onAppear { appeared = true; history = HistoryStore.load() }
+        .onAppear {
+            appeared = true
+            history = HistoryStore.load()
+            batch.refresh()
+        }
         .onChange(of: tab) { _, _ in history = HistoryStore.load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { batch.refresh(requestIfNeeded: false) }
+        }
         .onChange(of: items) { _, v in
             guard !v.isEmpty else { return }
-            busy = true
-            busyStage = "读取截图 0/\(v.count)"
-            status = "正在拼接"
-            Task {
-                var imgs: [CGImage] = []
-                for (i, item) in v.enumerated() {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let ui = UIImage(data: data),
-                       let cg = ui.cgImage {
-                        imgs.append(cg)
-                    }
-                    busyStage = "读取截图 \(i + 1)/\(v.count)"
-                }
-                busyStage = "找重叠行对齐中"
-                let out = await Task.detached(priority: .userInitiated) {
-                    stitch(imgs)
-                }.value
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
-                    switch out {
-                    case .success(let image, let dys, let methods):
-                        let ui = UIImage(cgImage: image)
-                        result = ui
-                        shotCount = imgs.count
-                        zoom = 1; lastZoom = 1
-                        if let data = ui.pngData(), let url = HistoryStore.save(data) {
-                            resultURL = url
-                            resultBytes = data.count
-                            history = HistoryStore.load()
-                        }
-                        seamDetail = zip(dys, methods)
-                            .map { "\($0.0)(\($0.1))" }.joined(separator: "  ")
-                        status = "拼好了 原图 PNG 不压缩"
-                        savedTick += 1
-                    case .failure(let message):
-                        result = nil
-                        resultURL = nil
-                        status = message
-                    }
-                    busy = false
-                }
-            }
+            Task { await runManual(v) }
+        }
+        .alert("截图提示", isPresented: $showTip) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("请用同一台手机的截图，尺寸一致；按顺序截，每次滚动约半屏，保留几行重叠。")
         }
     }
 
-    // MARK: Header
+    // MARK: Top capsule 79x44, ··· + gap 18
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 19, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple, Color.naiViolet],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 58, height: 58)
-                    .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous)
-                        .strokeBorder(.white.opacity(0.65), lineWidth: 1))
-                    .shadow(color: Color.naiPink.opacity(0.55), radius: 16, x: 0, y: 7)
-                Image(systemName: "rectangle.stack.fill")
-                    .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .white.opacity(0.6), radius: 4)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("拼长图")
-                    .font(.yayuan(33))
-                    .foregroundStyle(LinearGradient(colors: [Color.naiDeep, Color.naiViolet],
-                                                    startPoint: .leading, endPoint: .trailing))
-                Text("˚✧₊+ Nai +₊✧˚ · v9 清透原生")
-                    .font(.yayuan(13.5))
-                    .foregroundStyle(Color.naiInk.opacity(0.55))
-            }
-            Spacer()
-            Text("PNG\n原图")
-                .font(.yayuan(11.5))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.naiViolet)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .glassCard(radius: 16, tint: 0.06)
-        }
-        .padding(.horizontal, 2)
-    }
-
-    // MARK: Preview / empty state
-
-    private var previewCard: some View {
-        Group {
-            if let r = result {
-                VStack(spacing: 0) {
-                    ScrollView([.vertical, .horizontal], showsIndicators: false) {
-                        Image(uiImage: r)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 320 * zoom)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    }
-                    .frame(maxHeight: 540)
-                    .gesture(MagnificationGesture()
-                        .onChanged { v in zoom = min(4, max(1, lastZoom * v)) }
-                        .onEnded { _ in lastZoom = zoom })
-                    .onTapGesture(count: 2) {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                            zoom = zoom > 1 ? 1 : 2
-                            lastZoom = zoom
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        Image(systemName: "hand.pinch.fill").font(.caption2)
-                        Text("双指缩放 双击放大 检查接缝")
-                            .font(.yayuan(12.5))
-                        Spacer()
-                        Text("\(Int(zoom * 100))%")
-                            .font(.yayuan(12.5))
-                            .contentTransition(.numericText())
-                    }
-                    .foregroundStyle(Color.naiInk.opacity(0.5))
-                    .padding(.top, 10)
+    private var topCapsule: some View {
+        HStack(spacing: 18) {
+            Menu {
+                Button("清空已拼历史", role: .destructive) {
+                    for item in history { try? FileManager.default.removeItem(at: item.url) }
+                    history = HistoryStore.load()
                 }
-                .padding(12)
-                .transition(.scale(scale: 0.94).combined(with: .opacity))
-            } else {
-                VStack(spacing: 22) {
-                    emptyArt
-                    Text("选几张截图 拼成一张长图")
-                        .font(.yayuan(20))
-                        .foregroundStyle(Color.naiDeep.opacity(0.88))
-                    Text("自动找重叠行对齐 · 原图 PNG 不压缩 · 无水印")
-                        .font(.yayuan(13.5))
-                        .foregroundStyle(Color.naiInk.opacity(0.52))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 44)
-                .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .glassCard()
-        .animation(.spring(response: 0.55, dampingFraction: 0.85), value: result == nil)
-    }
-
-    private var emptyArt: some View {
-        ZStack {
-            ForEach(0..<3, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [.white.opacity(0.50), Color.naiRose.opacity(0.22)],
-                        startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(.white.opacity(0.9), lineWidth: 1))
-                    .frame(width: 74, height: 104)
-                    .rotationEffect(.degrees(Double(i - 1) * 11))
-                    .offset(x: CGFloat(i - 1) * 34, y: CGFloat(abs(i - 1)) * 7)
-                    .shadow(color: Color.naiPurple.opacity(0.25), radius: 12, x: 0, y: 6)
-            }
-            Image(systemName: "photo.stack.fill")
-                .font(.system(size: 30, weight: .medium))
-                .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
-                                                startPoint: .top, endPoint: .bottom))
-                .symbolEffect(.pulse, options: .repeating)
-        }
-        .frame(height: 124)
-    }
-
-    // MARK: Result meta
-
-    private var metaChips: some View {
-        HStack(spacing: 9) {
-            if let r = result, let cg = r.cgImage {
-                chip("aspectratio.fill", "\(cg.width) × \(cg.height)")
-            }
-            chip("photo.stack.fill", "\(shotCount) 张拼接")
-            chip("doc.fill", byteText)
-            Spacer(minLength: 0)
-            Button {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { showDetail.toggle() }
+                Text("拼图 v10 · 1.8")
             } label: {
-                Image(systemName: showDetail ? "chevron.up.circle.fill" : "info.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(Color.naiPurple)
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.accentBlue)
+                    .frame(width: 24, height: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PressableStyle())
-        }
-        .overlay(alignment: .bottomLeading) {
-            if showDetail && !seamDetail.isEmpty {
-                Text("接缝位移 \(seamDetail)")
-                    .font(.yayuan(11.5))
-                    .foregroundStyle(Color.naiInk.opacity(0.6))
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .glassCard(radius: 14)
-                    .offset(y: 44)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+            PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(Color.accentBlue)
+                    .frame(width: 15, height: 44)
+                    .contentShape(Rectangle())
             }
+            .disabled(busy)
         }
-        .padding(.bottom, showDetail ? 40 : 0)
+        .padding(.horizontal, 11)
+        .frame(width: 79, height: 44)
+        .glassCard(radius: 22)
     }
 
-    private var byteText: String {
-        if resultBytes >= 1_048_576 {
-            return String(format: "%.1f MB", Double(resultBytes) / 1_048_576)
-        }
-        return "\(max(1, resultBytes / 1024)) KB"
-    }
+    // MARK: 拼图 page
 
-    private func chip(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.caption2.weight(.bold))
-            Text(text).font(.yayuan(12.5))
-        }
-        .foregroundStyle(Color.naiInk.opacity(0.78))
-        .padding(.horizontal, 11).padding(.vertical, 7)
-        .glassCard(radius: 15, tint: 0.04)
-    }
-
-    // MARK: Status / actions
-
-    private var statusPill: some View {
-        HStack(spacing: 9) {
-            Image(systemName: resultURL == nil ? "sparkles" : "checkmark.seal.fill")
-                .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
-                                                startPoint: .top, endPoint: .bottom))
-                .symbolEffect(.bounce, value: status)
-            Text(status)
-                .font(.yayuan(14))
-                .foregroundStyle(Color.naiInk.opacity(0.78))
-                .contentTransition(.opacity)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 13)
-        .glassCard(radius: 21)
-        .animation(.easeInOut(duration: 0.3), value: status)
-    }
-
-    private var pickerButton: some View {
-        PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
-            HStack(spacing: 10) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .font(.title3.weight(.semibold))
-                Text(result == nil ? "选择截图" : "重新选择截图")
-                    .font(.yayuan(20))
+    private var stitchPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center) {
+                Text("拼图").font(.yayuan(37)).foregroundStyle(Color.ink)
+                Spacer()
+                topCapsule
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 19)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple, Color.naiViolet],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(LinearGradient(colors: [.white.opacity(0.38), .clear],
-                                             startPoint: .top, endPoint: .center))
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .strokeBorder(.white.opacity(0.6), lineWidth: 1)
+            .padding(.bottom, 24)
+            .riseIn(appeared, delay: 0, reduceMotion: reduceMotion)
+
+            HStack(alignment: .center, spacing: 8) {
+                Text("最近一批截图").font(.yayuan(25)).foregroundStyle(Color.ink)
+                if !batch.assets.isEmpty {
+                    Text("· \(batch.latestText)").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                 }
             }
+            .padding(.bottom, 12)
+            .riseIn(appeared, delay: 0.07, reduceMotion: reduceMotion)
+
+            batchCard
+                .padding(.bottom, 16)
+                .riseIn(appeared, delay: 0.14, reduceMotion: reduceMotion)
+
+            Text("开始拼图").font(.yayuan(25)).foregroundStyle(Color.ink)
+                .padding(.bottom, 12)
+                .riseIn(appeared, delay: 0.21, reduceMotion: reduceMotion)
+
+            listCard
+                .padding(.bottom, 12)
+                .riseIn(appeared, delay: 0.28, reduceMotion: reduceMotion)
+
+            manualButton
+                .riseIn(appeared, delay: 0.35, reduceMotion: reduceMotion)
+
+            if result != nil {
+                resultCard.padding(.top, 16)
+                    .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 14)))
+            }
+            if !status.isEmpty {
+                Text(status).font(.yayuan(13)).foregroundStyle(Color.accentBlue)
+                    .padding(.top, 12)
+            }
+
+            Text("怎么拼最稳").font(.yayuan(25)).foregroundStyle(Color.ink)
+                .padding(.top, 16).padding(.bottom, 12)
+                .riseIn(appeared, delay: 0.42, reduceMotion: reduceMotion)
+            tipsCard.riseIn(appeared, delay: 0.49, reduceMotion: reduceMotion)
+        }
+    }
+
+    private var batchCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !batch.assets.isEmpty {
+                Text("同批截图 · \(batch.assets.count) 张")
+                    .font(.yayuan(16)).foregroundStyle(Color.softInk)
+                Text(batch.rangeText).font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    .padding(.top, -8)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(batch.assets, id: \.localIdentifier) { asset in
+                            Group {
+                                if let t = batch.thumbs[asset.localIdentifier] {
+                                    Image(uiImage: t).resizable().scaledToFill()
+                                } else { Color.white.opacity(0.55) }
+                            }
+                            .frame(width: 46, height: 70)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.5), lineWidth: 0.7))
+                        }
+                    }
+                }
+                Button { Task { await runBatch() } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bolt").font(.system(size: 15, weight: .regular))
+                        Text("一键合成这批").font(.yayuan(14))
+                    }
+                    .foregroundStyle(Color.accentBlue)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .glassCard(radius: 22)
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(busy)
+            } else {
+                Text(batch.auth == .denied || batch.auth == .restricted
+                     ? "授权相册后可一键选同批截图" : "暂无同批截图")
+                    .font(.yayuan(16)).foregroundStyle(Color.softInk)
+                Text(batch.auth == .denied || batch.auth == .restricted
+                     ? "也可以用下面手动选择截图" : "截几张再回来，或用下面手动选择")
+                    .font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    .padding(.top, -8)
+                if batch.auth == .denied || batch.auth == .restricted {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Text("去设置授权").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+    }
+
+    private var listCard: some View {
+        VStack(spacing: 0) {
+            row(icon: "photo", iconBlue: true, title: "选择截图",
+                sub: "从相册按顺序选，最多 20 张") {
+                PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
+                    Text("选择").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
+                        .padding(.horizontal, 14).frame(minHeight: 44).glassCard(radius: 22)
+                }
+                .disabled(busy)
+            }
+            divider
+            row(icon: "rectangle.on.rectangle", iconBlue: false, title: "自动找重叠行",
+                sub: "相邻两张保留几行相同内容") {
+                Toggle("", isOn: $autoAlign)
+                    .labelsHidden()
+                    .tint(Color.accentBlue)
+                    .accessibilityLabel("自动找重叠行")
+            }
+            divider
+            row(icon: "iphone", iconBlue: false, title: "同一台手机的截图",
+                sub: "尺寸一致 · 原图 PNG") {
+                Button { showTip = true } label: {
+                    Text("提示").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
+                        .padding(.horizontal, 14).frame(minHeight: 44).glassCard(radius: 22)
+                }
+                .buttonStyle(PressableStyle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .glassCard()
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color(red: 0.85, green: 0.85, blue: 0.88).opacity(0.6))
+            .frame(height: 0.7).padding(.leading, 48)
+    }
+
+    private func row<Trailing: View>(icon: String, iconBlue: Bool, title: String, sub: String,
+                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(iconBlue ? Color.accentBlue : Color.ink)
+                .frame(width: 36, height: 36)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color(red: 0.91, green: 0.92, blue: 0.93).opacity(0.6)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.yayuan(16)).foregroundStyle(Color.softInk)
+                Text(sub).font(.yayuan(11)).foregroundStyle(Color.subGray)
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .frame(minHeight: 52)
+        .padding(.vertical, 4)
+    }
+
+    private var manualButton: some View {
+        PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
+            HStack(spacing: 8) {
+                Image(systemName: "photo").font(.system(size: 17, weight: .regular))
+                Text("手动选择截图").font(.yayuan(14))
+            }
+            .foregroundStyle(Color.accentBlue)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .glassCard(radius: 22)
         }
         .buttonStyle(PressableStyle())
         .disabled(busy)
         .opacity(busy ? 0.6 : 1)
     }
 
-    private var actionRow: some View {
-        HStack(spacing: 13) {
-            if let url = resultURL {
-                Button { saveToPhotos(url) } label: {
-                    Label("保存到相册", systemImage: "square.and.arrow.down.fill")
-                        .font(.yayuan(17))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 17)
-                        .background(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
-                            .strokeBorder(.white.opacity(0.55), lineWidth: 1))
+    private var resultCard: some View {
+        VStack(spacing: 12) {
+            if let r = result {
+                ScrollView([.vertical, .horizontal], showsIndicators: false) {
+                    Image(uiImage: r).resizable().scaledToFit()
+                        .frame(width: 320 * zoom)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(PressableStyle())
-                ShareLink(item: url) {
-                    Label("分享 PNG", systemImage: "square.and.arrow.up.fill")
-                        .font(.yayuan(17))
-                        .foregroundStyle(Color.naiDeep)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 17)
-                        .glassCard(radius: 23, tint: 0.08)
+                .frame(maxHeight: 480)
+                .gesture(MagnificationGesture()
+                    .onChanged { v in zoom = min(4, max(1, lastZoom * v)) }
+                    .onEnded { _ in lastZoom = zoom })
+                .onTapGesture(count: 2) {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                        zoom = zoom > 1 ? 1 : 2; lastZoom = zoom
+                    }
                 }
-                .buttonStyle(PressableStyle())
+                HStack(spacing: 8) {
+                    if let cg = r.cgImage {
+                        Text("\(cg.width) × \(cg.height) · \(shotCount) 张 · \(byteText)")
+                            .font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    }
+                    Spacer()
+                    Button { showDetail.toggle() } label: {
+                        Text(showDetail ? "收起" : "接缝").font(.yayuan(13))
+                            .foregroundStyle(Color.accentBlue)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if showDetail && !seamDetail.isEmpty {
+                    Text("接缝位移 \(seamDetail)").font(.yayuan(11))
+                        .foregroundStyle(Color.subGray)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let url = resultURL {
+                    HStack(spacing: 12) {
+                        Button { saveToPhotos(url) } label: {
+                            Text("保存到相册").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                                .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                        }.buttonStyle(PressableStyle())
+                        ShareLink(item: url) {
+                            Text("分享 PNG").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                                .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                        }.buttonStyle(PressableStyle())
+                    }
+                }
             }
         }
+        .padding(16)
+        .glassCard()
+    }
+
+    private var byteText: String {
+        resultBytes >= 1_048_576
+            ? String(format: "%.1f MB", Double(resultBytes) / 1_048_576)
+            : "\(max(1, resultBytes / 1024)) KB"
     }
 
     private var tipsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("怎么拼最稳", systemImage: "wand.and.stars")
-                .font(.yayuan(16))
-                .foregroundStyle(Color.naiDeep.opacity(0.88))
-            tipRow("1", "从上往下按顺序截图 每张滚动约半屏")
-            tipRow("2", "相邻两张保留几行相同内容当重叠")
-            tipRow("3", "一次最多选 20 张 同一台手机的截图")
+        VStack(alignment: .leading, spacing: 6) {
+            tipRow("1", "按顺序截图，每次滚动约半屏，保留几行重叠")
+            tipRow("2", "同批截图点「一键合成」，不用逐张选")
+            tipRow("3", "合成后保存原图 PNG，不压缩、无水印")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(19)
-        .glassCard(radius: 26)
+        .padding(12)
+        .glassCard()
     }
 
     private func tipRow(_ n: String, _ text: String) -> some View {
-        HStack(spacing: 11) {
-            Text(n)
-                .font(.yayuan(12.5))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
-                                                         startPoint: .top, endPoint: .bottom)))
-                .shadow(color: Color.naiPink.opacity(0.4), radius: 5, x: 0, y: 2)
-            Text(text)
-                .font(.yayuan(14))
-                .foregroundStyle(Color.naiInk.opacity(0.68))
+        HStack(spacing: 8) {
+            Text(n).font(.yayuan(9)).foregroundStyle(Color.accentBlue)
+                .frame(width: 16, height: 16)
+                .background(Circle().fill(Color(red: 0.89, green: 0.94, blue: 1.0).opacity(0.75)))
+            Text(text).font(.yayuan(12)).foregroundStyle(Color.softInk)
             Spacer(minLength: 0)
         }
-    }
-
-    private var footer: some View {
-        Text("˚✧₊+ Nai +₊✧˚ 为夜夜做的拼长图")
-            .font(.yayuan(12.5))
-            .foregroundStyle(Color.naiInk.opacity(0.42))
-            .padding(.top, 2)
+        .frame(minHeight: 16)
     }
 
     private var busyOverlay: some View {
-        VStack(spacing: 15) {
-            ZStack {
-                Circle()
-                    .stroke(Color.naiRose.opacity(0.3), lineWidth: 5)
-                    .frame(width: 58, height: 58)
-                ProgressView().controlSize(.large).tint(Color.naiPink)
+        VStack(spacing: 12) {
+            ProgressView().controlSize(.large).tint(Color.accentBlue)
+            Text("正在拼接").font(.yayuan(16)).foregroundStyle(Color.softInk)
+            Text(busyStage).font(.yayuan(11)).foregroundStyle(Color.subGray)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.black.opacity(0.08)).frame(height: 3)
+                    Capsule().fill(Color.accentBlue)
+                        .frame(width: geo.size.width * min(max(busyProgress, 0), 1), height: 3)
+                }
             }
-            Text("正在拼接")
-                .font(.yayuan(19))
-                .foregroundStyle(Color.naiDeep)
-            Text(busyStage)
-                .font(.yayuan(13.5))
-                .foregroundStyle(Color.naiInk.opacity(0.55))
-                .contentTransition(.opacity)
-                .animation(.easeInOut(duration: 0.25), value: busyStage)
+            .frame(width: 180, height: 3)
+            .animation(.easeOut(duration: 0.25), value: busyProgress)
         }
-        .padding(.horizontal, 48).padding(.vertical, 36)
-        .glassCard(radius: 34, tint: 0.05)
-        .shadow(color: Color.naiPurple.opacity(0.35), radius: 32, x: 0, y: 16)
+        .padding(.horizontal, 44).padding(.vertical, 32)
+        .glassCard(radius: 24)
+    }
+
+    // MARK: Pipeline
+
+    private func runManual(_ v: [PhotosPickerItem]) async {
+        busy = true; busyProgress = 0; status = ""
+        var imgs: [CGImage] = []
+        for (i, item) in v.enumerated() {
+            busyStage = "读取截图 \(i + 1)/\(v.count)"
+            busyProgress = Double(i) / Double(max(v.count, 1)) * 0.5
+            if let data = try? await item.loadTransferable(type: Data.self),
+               let ui = UIImage(data: data), let cg = ui.cgImage {
+                imgs.append(cg)
+            }
+        }
+        await finish(imgs)
+        items = []
+    }
+
+    private func runBatch() async {
+        guard batch.assets.count >= 2 else { return }
+        busy = true; busyProgress = 0; status = ""
+        busyStage = "读取同批截图"
+        let imgs = await batch.originalImages { done, total in
+            Task { @MainActor in
+                busyStage = "读取同批截图 \(done)/\(total)"
+                busyProgress = Double(done) / Double(max(total, 1)) * 0.5
+            }
+        }
+        await finish(imgs)
+    }
+
+    private func finish(_ imgs: [CGImage]) async {
+        busyStage = autoAlign ? "找重叠行对齐中" : "直接拼接中"
+        busyProgress = 0.65
+        let align = autoAlign
+        let out = await Task.detached(priority: .userInitiated) {
+            stitch(imgs, autoAlign: align)
+        }.value
+        busyProgress = 1
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2)
+                      : .spring(response: 0.45, dampingFraction: 0.88)) {
+            switch out {
+            case .success(let image, let dys, let methods):
+                let ui = UIImage(cgImage: image)
+                result = ui
+                shotCount = imgs.count
+                zoom = 1; lastZoom = 1
+                if let data = ui.pngData(), let url = HistoryStore.save(data) {
+                    resultURL = url
+                    resultBytes = data.count
+                    history = HistoryStore.load()
+                }
+                seamDetail = zip(dys, methods).map { "\($0.0)(\($0.1))" }.joined(separator: "  ")
+                status = "拼好了，原图 PNG 不压缩"
+                savedTick += 1
+            case .failure(let message):
+                result = nil
+                resultURL = nil
+                status = message
+            }
+            busy = false
+        }
     }
 
     func saveToPhotos(_ url: URL) {
@@ -764,7 +945,7 @@ struct ContentView: View {
                 _ = PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
             }) { ok, _ in
                 DispatchQueue.main.async {
-                    status = ok ? "已保存到相册 原图 PNG" : "保存失败"
+                    status = ok ? "已保存到相册，原图 PNG" : "保存失败"
                     if ok { savedTick += 1 }
                 }
             }
@@ -785,7 +966,7 @@ enum StitchOutcome {
     case failure(String)
 }
 
-func stitch(_ imgs: [CGImage]) -> StitchOutcome {
+func stitch(_ imgs: [CGImage], autoAlign: Bool = true) -> StitchOutcome {
     guard imgs.count >= 2 else { return .failure("至少选 2 张截图") }
     let w = imgs[0].width
     let h = imgs[0].height
@@ -797,6 +978,11 @@ func stitch(_ imgs: [CGImage]) -> StitchOutcome {
     var dys: [Int] = []
     var methods: [String] = []
     for i in 1..<imgs.count {
+        if !autoAlign {
+            dys.append(h / 2)
+            methods.append("直接")
+            continue
+        }
         guard let found = findDY(a: imgs[i - 1], b: imgs[i],
                                  ocrA: ocrLines[i - 1], ocrB: ocrLines[i],
                                  cache: cache, idxA: i - 1, idxB: i) else {
