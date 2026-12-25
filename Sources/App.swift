@@ -10,7 +10,7 @@ struct StitchApp: App {
     }
 }
 
-// MARK: - Design system (v7 bold type)
+// MARK: - Design system (v8 clear glass, no grey material)
 
 extension Color {
     static let naiPink = Color(red: 1.0, green: 0.42, blue: 0.66)
@@ -35,24 +35,30 @@ struct GlassCard: ViewModifier {
         content
             .background {
                 ZStack {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(.ultraThinMaterial)
+                    // v8: NO Material (it renders grey over pink).
+                    // Clear glass = translucent white wash only, background orbs shine through.
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [.white.opacity(0.78), .white.opacity(0.34),
-                                     Color.naiRose.opacity(0.10 + tint)],
+                            colors: [.white.opacity(0.46), .white.opacity(0.20),
+                                     Color.naiRose.opacity(0.07 + tint)],
                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                    // specular sheen along the top edge
+                    // diagonal sheen
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [.white.opacity(0.34), .white.opacity(0.0), .white.opacity(0.10)],
+                            startPoint: .top, endPoint: .bottom))
+                    // bright specular rim
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(LinearGradient(
-                            colors: [.white.opacity(0.95), .white.opacity(0.25),
-                                     Color.naiPink.opacity(0.35), .white.opacity(0.05)],
+                            colors: [.white, .white.opacity(0.55),
+                                     Color.naiPink.opacity(0.38),
+                                     Color(red: 0.45, green: 0.85, blue: 1.0).opacity(0.38)],
                             startPoint: .topLeading, endPoint: .bottomTrailing),
-                            lineWidth: 1.1)
+                            lineWidth: 1.3)
                 }
             }
-            .shadow(color: Color.naiPurple.opacity(0.16), radius: 22, x: 0, y: 14)
-            .shadow(color: Color.naiPink.opacity(0.14), radius: 8, x: 0, y: 3)
+            .shadow(color: Color.naiPink.opacity(0.16), radius: 20, x: 0, y: 10)
+            .shadow(color: .white.opacity(0.35), radius: 3, x: 0, y: -1)
     }
 }
 
@@ -87,11 +93,11 @@ struct LiquidBackground: View {
                                     Color(red: 0.93, green: 0.87, blue: 1.0),
                                     Color(red: 0.83, green: 0.89, blue: 1.0)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            orb(Color.naiPink.opacity(0.50), 360, drift ? -120 : -150, drift ? -310 : -345, 72)
-            orb(Color.naiPurple.opacity(0.46), 400, drift ? 160 : 128, drift ? 330 : 298, 84)
-            orb(Color(red: 0.52, green: 0.84, blue: 1.0).opacity(0.38), 270,
+            orb(Color.naiPink.opacity(0.72), 380, drift ? -120 : -150, drift ? -310 : -345, 72)
+            orb(Color.naiPurple.opacity(0.66), 420, drift ? 160 : 128, drift ? 330 : 298, 84)
+            orb(Color(red: 0.52, green: 0.84, blue: 1.0).opacity(0.55), 290,
                 drift ? 96 : 62, drift ? -52 : -22, 62)
-            orb(Color(red: 1.0, green: 0.78, blue: 0.62).opacity(0.30), 200,
+            orb(Color(red: 1.0, green: 0.78, blue: 0.62).opacity(0.44), 220,
                 drift ? -150 : -178, drift ? 210 : 180, 56)
             // fine sparkle dust
             Canvas { ctx, size in
@@ -169,8 +175,7 @@ struct DrawerTabBar: View {
             let base = CGFloat(tab) * seg
             let x = min(max(base + dragX, 0), seg)
             ZStack(alignment: .leading) {
-                Capsule().fill(.ultraThinMaterial)
-                Capsule().fill(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.18)],
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.40), .white.opacity(0.16)],
                                               startPoint: .top, endPoint: .bottom))
                 Capsule().strokeBorder(LinearGradient(
                     colors: [.white.opacity(0.95), Color.naiPink.opacity(0.45),
@@ -178,10 +183,9 @@ struct DrawerTabBar: View {
                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
                 // selected magnifying refraction capsule, follows finger
                 Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Capsule().fill(LinearGradient(
-                        colors: [.white.opacity(0.85), Color.naiRose.opacity(0.28), .white.opacity(0.25)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    .fill(LinearGradient(
+                        colors: [.white.opacity(0.62), Color.naiRose.opacity(0.20), .white.opacity(0.30)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(Capsule().strokeBorder(LinearGradient(
                         colors: [.white, Color.naiPink.opacity(0.7),
                                  Color(red:0.4,green:0.85,blue:1).opacity(0.7), .white.opacity(0.6)],
@@ -196,7 +200,7 @@ struct DrawerTabBar: View {
                 }
             }
             .frame(height: 66)
-            .shadow(color: Color.naiPurple.opacity(0.28), radius: 24, x: 0, y: 12)
+            .shadow(color: Color.naiPink.opacity(0.22), radius: 22, x: 0, y: 10)
             .gesture(DragGesture(minimumDistance: 4)
                 .updating($dragX) { v, state, _ in state = v.translation.width }
                 .onEnded { v in
@@ -489,7 +493,7 @@ struct ContentView: View {
                     .font(.yayuan(33))
                     .foregroundStyle(LinearGradient(colors: [Color.naiDeep, Color.naiViolet],
                                                     startPoint: .leading, endPoint: .trailing))
-                Text("˚✧₊+ Nai +₊✧˚ · v7 液态玻璃")
+                Text("˚✧₊+ Nai +₊✧˚ · v8 清透液态玻璃")
                     .font(.yayuan(13.5))
                     .foregroundStyle(Color.naiInk.opacity(0.55))
             }
@@ -566,7 +570,7 @@ struct ContentView: View {
             ForEach(0..<3, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(LinearGradient(
-                        colors: [.white.opacity(0.85), Color.naiRose.opacity(0.35)],
+                        colors: [.white.opacity(0.50), Color.naiRose.opacity(0.22)],
                         startPoint: .top, endPoint: .bottom))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(.white.opacity(0.9), lineWidth: 1))
