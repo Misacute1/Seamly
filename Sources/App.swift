@@ -63,10 +63,10 @@ extension View {
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 1.03 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(configuration.isPressed
-                       ? .spring(response: 0.28, dampingFraction: 0.62)
-                       : .spring(response: 0.38, dampingFraction: 0.58),
+                       ? .easeOut(duration: 0.12)
+                       : .spring(response: 0.32, dampingFraction: 0.62),
                        value: configuration.isPressed)
     }
 }
@@ -276,7 +276,7 @@ struct DrawerTabBar: View {
         return raw
     }
     private var effectiveTab: Int { pillX > 0 ? 1 : 0 }
-    private var pillScale: CGFloat { dragging && !reduceMotion ? 1.22 : 1.0 }
+    private var pillScale: CGFloat { dragging && !reduceMotion ? 1.38 : 1.0 }
     @Namespace private var glassNamespace
     var body: some View {
         GlassEffectContainer(spacing: 18) {
@@ -289,11 +289,11 @@ struct DrawerTabBar: View {
             // follows the finger, then springs to the nearest tab.
             Color.clear
             .frame(width: 116, height: 56)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffect(.clear.interactive(), in: .capsule)
             .glassEffectID("drawer-selection", in: glassNamespace)
-            .scaleEffect(x: pillScale, y: dragging && !reduceMotion ? 1.28 : 1.0)
+            .scaleEffect(x: pillScale, y: dragging && !reduceMotion ? 1.46 : 1.0)
             .shadow(color: Color.black.opacity(dragging ? 0.14 : 0.06), radius: dragging ? 18 : 8, x: 0, y: dragging ? 8 : 2)
-            .offset(x: pillX, y: dragging && !reduceMotion ? -3 : 0)
+            .offset(x: pillX, y: dragging && !reduceMotion ? -7 : 0)
             .animation(dragging ? .spring(response: 0.32, dampingFraction: 0.72) : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)), value: dragging)
             .animation(dragging ? nil : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)), value: pillX)
             HStack(spacing: 0) {
@@ -355,12 +355,19 @@ struct GalleryView: View {
     @Binding var tab: Int
     var topCapsule: AnyView
     @State private var selected: HistoryItem?
+    @State private var detailDrag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @Namespace private var ns
 
     private var filtered: [HistoryItem] {
         guard !query.isEmpty else { return items }
         return items.filter { Self.dateText($0.date).contains(query) }
+    }
+    private func closeDetail() {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86)) {
+            selected = nil; detailDrag = 0
+        }
     }
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "zh_Hans"); f.dateFormat = "M月d日 HH:mm"
@@ -411,7 +418,7 @@ struct GalleryView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                     GridItem(.flexible(), spacing: 12)], spacing: 20) {
                     ForEach(filtered) { item in
-                        Button { selected = item } label: {
+                        Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { selected = item } } label: {
                             VStack(spacing: 0) {
                                 Group {
                                     if let t = HistoryStore.thumb(item.url) {
@@ -424,6 +431,7 @@ struct GalleryView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.4), lineWidth: 0.7))
+                                .matchedGeometryEffect(id: item.id, in: ns)
                                 Text(Self.dateText(item.date))
                                     .font(.yayuan(13)).foregroundStyle(Color.softInk)
                                     .multilineTextAlignment(.center)
@@ -440,13 +448,49 @@ struct GalleryView: View {
                 }
             }
         }
-        .sheet(item: $selected) { item in
-            HistoryDetail(item: item) {
-                try? FileManager.default.removeItem(at: item.url)
-                items = HistoryStore.load()
-                selected = nil
+        .overlay {
+            if let item = selected {
+                ZStack {
+                    Color.black.opacity(0.35).ignoresSafeArea()
+                        .onTapGesture { closeDetail() }
+                    VStack(spacing: 14) {
+                        if let t = HistoryStore.thumb(item.url) {
+                            Image(uiImage: t).resizable().scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: 560)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .matchedGeometryEffect(id: item.id, in: ns)
+                        }
+                        HStack(spacing: 12) {
+                            Button { closeDetail() } label: {
+                                Text("关闭").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                                    .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                            }.buttonStyle(PressableStyle())
+                            ShareLink(item: item.url) {
+                                Text("分享").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
+                                    .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                            }.buttonStyle(PressableStyle())
+                            Button(role: .destructive) {
+                                try? FileManager.default.removeItem(at: item.url)
+                                items = HistoryStore.load(); closeDetail()
+                            } label: {
+                                Image(systemName: "trash").font(.system(size: 16)).foregroundStyle(.red)
+                                    .frame(width: 56, height: 44).glassCard(radius: 22)
+                            }.buttonStyle(PressableStyle())
+                        }
+                    }
+                    .padding(16)
+                    .offset(y: detailDrag)
+                    .gesture(DragGesture()
+                        .onChanged { v in detailDrag = max(0, v.translation.height) }
+                        .onEnded { v in
+                            if v.translation.height > 90 { closeDetail() }
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { detailDrag = 0 }
+                        })
+                }
+                .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86), value: selected?.id)
     }
 }
 
@@ -611,10 +655,10 @@ struct ContentView: View {
                 Group {
                     if tab == 1 {
                         GalleryView(items: $history, tab: $tab, topCapsule: AnyView(topCapsule))
-                            .transition(.opacity)
+                            .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : 14)))
                     } else {
                         stitchPage
-                            .transition(.opacity)
+                            .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : -14)))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -729,7 +773,7 @@ struct ContentView: View {
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                Text("拼图 v10 1.8 build 18").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text("拼图 v10 1.8 build 19").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
             .frame(width: 220)
@@ -810,11 +854,38 @@ struct ContentView: View {
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.5), lineWidth: 0.7))
+                                .strokeBorder(busy && Double(idx) < busyProgress * Double(batch.assets.count)
+                                              ? Color.accentBlue : Color(red: 0.84, green: 0.84, blue: 0.86).opacity(0.5),
+                                              lineWidth: busy ? 2 : 0.7))
+                            .overlay(alignment: .topTrailing) {
+                                if busy && Double(idx + 1) <= busyProgress * Double(batch.assets.count) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 16)).foregroundStyle(Color.accentBlue)
+                                        .background(Circle().fill(.white))
+                                        .offset(x: 4, y: -4)
+                                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                                }
+                            }
+                            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: busyProgress)
                           }
                           .buttonStyle(PressableStyle())
                         }
                     }
+                }
+                if busy {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.black.opacity(0.08)).frame(height: 3)
+                            Capsule().fill(Color.accentBlue)
+                                .frame(width: geo.size.width * min(max(busyProgress, 0), 1), height: 3)
+                            Rectangle().fill(LinearGradient(colors: [.clear, Color.accentBlue.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: 42, height: 3)
+                                .offset(x: geo.size.width * min(max(busyProgress, 0), 1) - 21)
+                        }
+                    }
+                    .frame(height: 3)
+                    .animation(.easeOut(duration: 0.25), value: busyProgress)
+                    .transition(.opacity)
                 }
                 Button { Task { await runBatch() } } label: {
                     HStack(spacing: 8) {
@@ -1008,7 +1079,13 @@ struct ContentView: View {
 
     private var busyOverlay: some View {
         VStack(spacing: 12) {
-            ProgressView().controlSize(.large).tint(Color.accentBlue)
+            if busyProgress >= 1 {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 42)).foregroundStyle(Color.accentBlue)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            } else {
+                ProgressView().controlSize(.large).tint(Color.accentBlue)
+            }
             Text("正在拼接").font(.yayuan(16)).foregroundStyle(Color.softInk)
             Text(busyStage).font(.yayuan(11)).foregroundStyle(Color.subGray)
             GeometryReader { geo in
