@@ -10,43 +10,72 @@ struct StitchApp: App {
     }
 }
 
-// MARK: - Liquid glass styling
+// MARK: - Design system (v6)
 
 extension Color {
-    static let naiPink = Color(red: 1.0, green: 0.45, blue: 0.68)
-    static let naiPurple = Color(red: 0.62, green: 0.45, blue: 0.98)
-    static let naiDeep = Color(red: 0.16, green: 0.08, blue: 0.24)
+    static let naiPink = Color(red: 1.0, green: 0.42, blue: 0.66)
+    static let naiRose = Color(red: 1.0, green: 0.62, blue: 0.78)
+    static let naiPurple = Color(red: 0.58, green: 0.42, blue: 0.98)
+    static let naiViolet = Color(red: 0.42, green: 0.30, blue: 0.88)
+    static let naiDeep = Color(red: 0.15, green: 0.07, blue: 0.23)
+    static let naiInk = Color(red: 0.24, green: 0.13, blue: 0.34)
+}
+
+extension Font {
+    // Embedded subset of 浪漫雅圆 Serif (UI glyphs only, ~100KB)
+    static func yayuan(_ size: CGFloat) -> Font {
+        .custom("YaYuanSerif-Medium", size: size)
+    }
 }
 
 struct GlassCard: ViewModifier {
-    var radius: CGFloat = 28
+    var radius: CGFloat = 30
+    var tint: Double = 0.0
     func body(content: Content) -> some View {
         content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.15), Color.naiPink.opacity(0.45)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1.2)
-            )
-            .shadow(color: Color.naiPurple.opacity(0.28), radius: 24, x: 0, y: 12)
-            .shadow(color: .black.opacity(0.12), radius: 6, x: 0, y: 2)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [.white.opacity(0.55), .white.opacity(0.10),
+                                     Color.naiRose.opacity(0.10 + tint)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                    // specular sheen along the top edge
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(LinearGradient(
+                            colors: [.white.opacity(0.95), .white.opacity(0.25),
+                                     Color.naiPink.opacity(0.35), .white.opacity(0.05)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 1.1)
+                }
+            }
+            .shadow(color: Color.naiPurple.opacity(0.22), radius: 26, x: 0, y: 14)
+            .shadow(color: Color.naiPink.opacity(0.14), radius: 8, x: 0, y: 3)
     }
 }
 
 extension View {
-    func glassCard(radius: CGFloat = 28) -> some View {
-        modifier(GlassCard(radius: radius))
+    func glassCard(radius: CGFloat = 30, tint: Double = 0.0) -> some View {
+        modifier(GlassCard(radius: radius, tint: tint))
+    }
+    func riseIn(_ shown: Bool, delay: Double) -> some View {
+        opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 26)
+            .scaleEffect(shown ? 1 : 0.97)
+            .animation(.spring(response: 0.65, dampingFraction: 0.82).delay(delay), value: shown)
     }
 }
 
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
-            .brightness(configuration.isPressed ? 0.06 : 0)
-            .animation(.spring(response: 0.32, dampingFraction: 0.55), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.955 : 1.0)
+            .brightness(configuration.isPressed ? 0.05 : 0)
+            .shadow(color: Color.naiPink.opacity(configuration.isPressed ? 0.18 : 0.38),
+                    radius: configuration.isPressed ? 6 : 16, x: 0, y: configuration.isPressed ? 2 : 8)
+            .animation(.spring(response: 0.30, dampingFraction: 0.55), value: configuration.isPressed)
     }
 }
 
@@ -54,32 +83,41 @@ struct LiquidBackground: View {
     @State private var drift = false
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.98, green: 0.90, blue: 0.96),
-                                    Color(red: 0.90, green: 0.86, blue: 1.0),
-                                    Color(red: 0.82, green: 0.90, blue: 1.0)],
+            LinearGradient(colors: [Color(red: 0.99, green: 0.91, blue: 0.96),
+                                    Color(red: 0.93, green: 0.87, blue: 1.0),
+                                    Color(red: 0.83, green: 0.89, blue: 1.0)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle()
-                .fill(Color.naiPink.opacity(0.45))
-                .frame(width: 340, height: 340)
-                .blur(radius: 70)
-                .offset(x: drift ? -110 : -140, y: drift ? -300 : -330)
-            Circle()
-                .fill(Color.naiPurple.opacity(0.42))
-                .frame(width: 380, height: 380)
-                .blur(radius: 80)
-                .offset(x: drift ? 150 : 120, y: drift ? 320 : 290)
-            Circle()
-                .fill(Color(red: 0.55, green: 0.85, blue: 1.0).opacity(0.35))
-                .frame(width: 260, height: 260)
-                .blur(radius: 60)
-                .offset(x: drift ? 90 : 60, y: drift ? -60 : -30)
+            orb(Color.naiPink.opacity(0.50), 360, drift ? -120 : -150, drift ? -310 : -345, 72)
+            orb(Color.naiPurple.opacity(0.46), 400, drift ? 160 : 128, drift ? 330 : 298, 84)
+            orb(Color(red: 0.52, green: 0.84, blue: 1.0).opacity(0.38), 270,
+                drift ? 96 : 62, drift ? -52 : -22, 62)
+            orb(Color(red: 1.0, green: 0.78, blue: 0.62).opacity(0.30), 200,
+                drift ? -150 : -178, drift ? 210 : 180, 56)
+            // fine sparkle dust
+            Canvas { ctx, size in
+                var seed: UInt64 = 88172645463325252
+                func rnd() -> Double {
+                    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                    return Double(seed >> 33) / Double(1 << 31)
+                }
+                for _ in 0..<70 {
+                    let x = rnd() * size.width
+                    let y = rnd() * size.height
+                    let r = 0.7 + rnd() * 1.5
+                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
+                             with: .color(.white.opacity(0.25 + rnd() * 0.45)))
+                }
+            }
         }
         .ignoresSafeArea()
         .onAppear {
-            withAnimation(.easeInOut(duration: 7).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 8).repeatForever(autoreverses: true)) {
                 drift = true
             }
         }
+    }
+    private func orb(_ color: Color, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat, _ blur: CGFloat) -> some View {
+        Circle().fill(color).frame(width: size, height: size).blur(radius: blur).offset(x: x, y: y)
     }
 }
 
@@ -89,59 +127,63 @@ struct ContentView: View {
     @State private var items: [PhotosPickerItem] = []
     @State private var result: UIImage?
     @State private var resultURL: URL?
+    @State private var resultBytes = 0
+    @State private var seamDetail = ""
+    @State private var shotCount = 0
     @State private var status = "按顺序选截图 每张滚动约半屏到三分之二屏 保留重叠行"
     @State private var busy = false
+    @State private var busyStage = ""
     @State private var appeared = false
     @State private var savedTick = 0
+    @State private var zoom: CGFloat = 1
+    @State private var lastZoom: CGFloat = 1
+    @State private var showDetail = false
 
     var body: some View {
         ZStack {
             LiquidBackground()
             ScrollView {
-                VStack(spacing: 18) {
-                    header
-                    previewCard
-                    statusPill
-                    pickerButton
+                VStack(spacing: 16) {
+                    header.riseIn(appeared, delay: 0.00)
+                    previewCard.riseIn(appeared, delay: 0.07)
+                    if result != nil { metaChips.riseIn(appeared, delay: 0.10) }
+                    statusPill.riseIn(appeared, delay: 0.14)
+                    pickerButton.riseIn(appeared, delay: 0.20)
                     if resultURL != nil {
-                        actionRow
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        actionRow.transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    tipsCard
+                    tipsCard.riseIn(appeared, delay: 0.27)
+                    footer.riseIn(appeared, delay: 0.33)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 36)
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 24)
+                .padding(.top, 10)
+                .padding(.bottom, 34)
             }
             .scrollIndicators(.hidden)
             if busy {
-                busyOverlay
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                busyOverlay.transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.82), value: busy)
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: resultURL)
         .sensoryFeedback(.success, trigger: savedTick)
-        .onAppear {
-            withAnimation(.spring(response: 0.7, dampingFraction: 0.85)) {
-                appeared = true
-            }
-        }
+        .onAppear { appeared = true }
         .onChange(of: items) { _, v in
             guard !v.isEmpty else { return }
             busy = true
+            busyStage = "读取截图 0/\(v.count)"
             status = "正在拼接"
             Task {
                 var imgs: [CGImage] = []
-                for item in v {
+                for (i, item) in v.enumerated() {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let ui = UIImage(data: data),
                        let cg = ui.cgImage {
                         imgs.append(cg)
                     }
+                    busyStage = "读取截图 \(i + 1)/\(v.count)"
                 }
+                busyStage = "找重叠行对齐中"
                 let out = await Task.detached(priority: .userInitiated) {
                     stitch(imgs)
                 }.value
@@ -150,14 +192,19 @@ struct ContentView: View {
                     case .success(let image, let dys, let methods):
                         let ui = UIImage(cgImage: image)
                         result = ui
+                        shotCount = imgs.count
+                        zoom = 1; lastZoom = 1
                         let url = FileManager.default.temporaryDirectory
                             .appendingPathComponent("StitchCap-\(Int(Date().timeIntervalSince1970)).png")
                         if let data = ui.pngData() {
                             try? data.write(to: url)
                             resultURL = url
+                            resultBytes = data.count
                         }
-                        let detail = zip(dys, methods).map { "\($0.0)(\($0.1))" }.joined(separator: ",")
-                        status = "拼好了 \(image.width)x\(image.height) 位移 \(detail)"
+                        seamDetail = zip(dys, methods)
+                            .map { "\($0.0)(\($0.1))" }.joined(separator: "  ")
+                        status = "拼好了 原图 PNG 不压缩"
+                        savedTick += 1
                     case .failure(let message):
                         result = nil
                         resultURL = nil
@@ -169,57 +216,92 @@ struct ContentView: View {
         }
     }
 
+    // MARK: Header
+
     private var header: some View {
         HStack(spacing: 14) {
             ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple, Color.naiViolet],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 56, height: 56)
-                    .shadow(color: Color.naiPink.opacity(0.5), radius: 14, x: 0, y: 6)
+                    .frame(width: 58, height: 58)
+                    .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous)
+                        .strokeBorder(.white.opacity(0.65), lineWidth: 1))
+                    .shadow(color: Color.naiPink.opacity(0.55), radius: 16, x: 0, y: 7)
                 Image(systemName: "rectangle.stack.fill")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 25, weight: .semibold))
                     .foregroundStyle(.white)
+                    .shadow(color: .white.opacity(0.6), radius: 4)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("拼长图")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.naiDeep)
-                Text("˚✧₊+ Nai +₊✧˚ · v5 液态玻璃")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.naiDeep.opacity(0.55))
+                    .font(.yayuan(32))
+                    .foregroundStyle(LinearGradient(colors: [Color.naiDeep, Color.naiViolet],
+                                                    startPoint: .leading, endPoint: .trailing))
+                Text("˚✧₊+ Nai +₊✧˚ · v6 液态玻璃")
+                    .font(.yayuan(13))
+                    .foregroundStyle(Color.naiInk.opacity(0.55))
             }
             Spacer()
+            Text("PNG\n原图")
+                .font(.yayuan(11))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.naiViolet)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .glassCard(radius: 16, tint: 0.06)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 2)
     }
+
+    // MARK: Preview / empty state
 
     private var previewCard: some View {
         Group {
             if let r = result {
-                Image(uiImage: r)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 560)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .padding(10)
-                    .transition(.scale(scale: 0.94).combined(with: .opacity))
+                VStack(spacing: 0) {
+                    ScrollView([.vertical, .horizontal], showsIndicators: false) {
+                        Image(uiImage: r)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 320 * zoom)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .frame(maxHeight: 540)
+                    .gesture(MagnificationGesture()
+                        .onChanged { v in zoom = min(4, max(1, lastZoom * v)) }
+                        .onEnded { _ in lastZoom = zoom })
+                    .onTapGesture(count: 2) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                            zoom = zoom > 1 ? 1 : 2
+                            lastZoom = zoom
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Image(systemName: "hand.pinch.fill").font(.caption2)
+                        Text("双指缩放 双击放大 检查接缝")
+                            .font(.yayuan(12))
+                        Spacer()
+                        Text("\(Int(zoom * 100))%")
+                            .font(.yayuan(12))
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(Color.naiInk.opacity(0.5))
+                    .padding(.top, 10)
+                }
+                .padding(12)
+                .transition(.scale(scale: 0.94).combined(with: .opacity))
             } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "photo.stack")
-                        .font(.system(size: 52, weight: .light))
-                        .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
-                                                        startPoint: .top, endPoint: .bottom))
-                        .symbolEffect(.pulse, options: .repeating)
+                VStack(spacing: 16) {
+                    emptyArt
                     Text("选几张截图 拼成一张长图")
-                        .font(.headline)
-                        .foregroundStyle(Color.naiDeep.opacity(0.8))
-                    Text("自动找重叠行对齐 原图 PNG 不压缩")
-                        .font(.footnote)
-                        .foregroundStyle(Color.naiDeep.opacity(0.5))
+                        .font(.yayuan(19))
+                        .foregroundStyle(Color.naiDeep.opacity(0.88))
+                    Text("自动找重叠行对齐 · 原图 PNG 不压缩 · 无水印")
+                        .font(.yayuan(13))
+                        .foregroundStyle(Color.naiInk.opacity(0.52))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 54)
+                .padding(.vertical, 44)
                 .transition(.opacity)
             }
         }
@@ -228,20 +310,95 @@ struct ContentView: View {
         .animation(.spring(response: 0.55, dampingFraction: 0.85), value: result == nil)
     }
 
+    private var emptyArt: some View {
+        ZStack {
+            ForEach(0..<3, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [.white.opacity(0.85), Color.naiRose.opacity(0.35)],
+                        startPoint: .top, endPoint: .bottom))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(.white.opacity(0.9), lineWidth: 1))
+                    .frame(width: 74, height: 104)
+                    .rotationEffect(.degrees(Double(i - 1) * 11))
+                    .offset(x: CGFloat(i - 1) * 34, y: CGFloat(abs(i - 1)) * 7)
+                    .shadow(color: Color.naiPurple.opacity(0.25), radius: 12, x: 0, y: 6)
+            }
+            Image(systemName: "photo.stack.fill")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                                                startPoint: .top, endPoint: .bottom))
+                .symbolEffect(.pulse, options: .repeating)
+        }
+        .frame(height: 124)
+    }
+
+    // MARK: Result meta
+
+    private var metaChips: some View {
+        HStack(spacing: 9) {
+            if let r = result, let cg = r.cgImage {
+                chip("aspectratio.fill", "\(cg.width) × \(cg.height)")
+            }
+            chip("photo.stack.fill", "\(shotCount) 张拼接")
+            chip("doc.fill", byteText)
+            Spacer(minLength: 0)
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { showDetail.toggle() }
+            } label: {
+                Image(systemName: showDetail ? "chevron.up.circle.fill" : "info.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.naiPurple)
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .overlay(alignment: .bottomLeading) {
+            if showDetail && !seamDetail.isEmpty {
+                Text("接缝位移 \(seamDetail)")
+                    .font(.yayuan(11))
+                    .foregroundStyle(Color.naiInk.opacity(0.6))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .glassCard(radius: 14)
+                    .offset(y: 44)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.bottom, showDetail ? 40 : 0)
+    }
+
+    private var byteText: String {
+        if resultBytes >= 1_048_576 {
+            return String(format: "%.1f MB", Double(resultBytes) / 1_048_576)
+        }
+        return "\(max(1, resultBytes / 1024)) KB"
+    }
+
+    private func chip(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.caption2.weight(.bold))
+            Text(text).font(.yayuan(12))
+        }
+        .foregroundStyle(Color.naiInk.opacity(0.78))
+        .padding(.horizontal, 11).padding(.vertical, 7)
+        .glassCard(radius: 15, tint: 0.04)
+    }
+
+    // MARK: Status / actions
+
     private var statusPill: some View {
-        HStack(spacing: 8) {
-            Image(systemName: resultURL == nil ? "info.circle.fill" : "checkmark.seal.fill")
-                .foregroundStyle(resultURL == nil ? Color.naiPurple : Color.naiPink)
+        HStack(spacing: 9) {
+            Image(systemName: resultURL == nil ? "sparkles" : "checkmark.seal.fill")
+                .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                                                startPoint: .top, endPoint: .bottom))
+                .symbolEffect(.bounce, value: status)
             Text(status)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Color.naiDeep.opacity(0.75))
-                .multilineTextAlignment(.leading)
+                .font(.yayuan(13.5))
+                .foregroundStyle(Color.naiInk.opacity(0.78))
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .glassCard(radius: 20)
+        .padding(.horizontal, 16).padding(.vertical, 13)
+        .glassCard(radius: 21)
         .animation(.easeInOut(duration: 0.3), value: status)
     }
 
@@ -251,20 +408,23 @@ struct ContentView: View {
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.title3.weight(.semibold))
                 Text(result == nil ? "选择截图" : "重新选择截图")
-                    .font(.title3.weight(.bold))
+                    .font(.yayuan(19))
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 18)
-            .background(
-                LinearGradient(colors: [Color.naiPink, Color.naiPurple],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(.white.opacity(0.55), lineWidth: 1)
-            )
-            .shadow(color: Color.naiPink.opacity(0.45), radius: 18, x: 0, y: 8)
+            .padding(.vertical, 19)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple, Color.naiViolet],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(LinearGradient(colors: [.white.opacity(0.38), .clear],
+                                             startPoint: .top, endPoint: .center))
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .strokeBorder(.white.opacity(0.6), lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(PressableStyle())
         .disabled(busy)
@@ -272,26 +432,28 @@ struct ContentView: View {
     }
 
     private var actionRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 13) {
             if let url = resultURL {
-                Button {
-                    saveToPhotos(url)
-                } label: {
+                Button { saveToPhotos(url) } label: {
                     Label("保存到相册", systemImage: "square.and.arrow.down.fill")
-                        .font(.headline)
-                        .foregroundStyle(Color.naiDeep)
+                        .font(.yayuan(16))
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .glassCard(radius: 22)
+                        .padding(.vertical, 17)
+                        .background(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
+                            .strokeBorder(.white.opacity(0.55), lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle())
                 ShareLink(item: url) {
                     Label("分享 PNG", systemImage: "square.and.arrow.up.fill")
-                        .font(.headline)
+                        .font(.yayuan(16))
                         .foregroundStyle(Color.naiDeep)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .glassCard(radius: 22)
+                        .padding(.vertical, 17)
+                        .glassCard(radius: 23, tint: 0.08)
                 }
                 .buttonStyle(PressableStyle())
             }
@@ -299,50 +461,62 @@ struct ContentView: View {
     }
 
     private var tipsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Label("怎么拼最稳", systemImage: "wand.and.stars")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.naiDeep.opacity(0.85))
+                .font(.yayuan(15))
+                .foregroundStyle(Color.naiDeep.opacity(0.88))
             tipRow("1", "从上往下按顺序截图 每张滚动约半屏")
             tipRow("2", "相邻两张保留几行相同内容当重叠")
             tipRow("3", "一次最多选 20 张 同一台手机的截图")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .glassCard(radius: 24)
+        .padding(19)
+        .glassCard(radius: 26)
     }
 
     private func tipRow(_ n: String, _ text: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 11) {
             Text(n)
-                .font(.caption.weight(.bold))
+                .font(.yayuan(12))
                 .foregroundStyle(.white)
-                .frame(width: 20, height: 20)
+                .frame(width: 22, height: 22)
                 .background(Circle().fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
                                                          startPoint: .top, endPoint: .bottom)))
+                .shadow(color: Color.naiPink.opacity(0.4), radius: 5, x: 0, y: 2)
             Text(text)
-                .font(.footnote)
-                .foregroundStyle(Color.naiDeep.opacity(0.65))
+                .font(.yayuan(13.5))
+                .foregroundStyle(Color.naiInk.opacity(0.68))
             Spacer(minLength: 0)
         }
     }
 
+    private var footer: some View {
+        Text("˚✧₊+ Nai +₊✧˚ 为夜夜做的拼长图")
+            .font(.yayuan(12))
+            .foregroundStyle(Color.naiInk.opacity(0.42))
+            .padding(.top, 2)
+    }
+
     private var busyOverlay: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .controlSize(.large)
-                .tint(Color.naiPink)
-            Text("正在拼接…")
-                .font(.headline)
+        VStack(spacing: 15) {
+            ZStack {
+                Circle()
+                    .stroke(Color.naiRose.opacity(0.3), lineWidth: 5)
+                    .frame(width: 58, height: 58)
+                ProgressView().controlSize(.large).tint(Color.naiPink)
+            }
+            Text("正在拼接")
+                .font(.yayuan(18))
                 .foregroundStyle(Color.naiDeep)
-            Text("找重叠行对齐中")
-                .font(.footnote)
-                .foregroundStyle(Color.naiDeep.opacity(0.55))
+            Text(busyStage)
+                .font(.yayuan(13))
+                .foregroundStyle(Color.naiInk.opacity(0.55))
+                .contentTransition(.opacity)
+                .animation(.easeInOut(duration: 0.25), value: busyStage)
         }
-        .padding(.horizontal, 44)
-        .padding(.vertical, 34)
-        .glassCard(radius: 32)
-        .shadow(color: Color.naiPurple.opacity(0.35), radius: 30, x: 0, y: 14)
+        .padding(.horizontal, 48).padding(.vertical, 36)
+        .glassCard(radius: 34, tint: 0.05)
+        .shadow(color: Color.naiPurple.opacity(0.35), radius: 32, x: 0, y: 16)
     }
 
     func saveToPhotos(_ url: URL) {
