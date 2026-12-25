@@ -10,7 +10,7 @@ struct StitchApp: App {
     }
 }
 
-// MARK: - Design system (v8 clear glass, no grey material)
+// MARK: - Design system (v9 Seal-style clear native glass)
 
 extension Color {
     static let naiPink = Color(red: 1.0, green: 0.42, blue: 0.66)
@@ -39,13 +39,13 @@ struct GlassCard: ViewModifier {
                     // Clear glass = translucent white wash only, background orbs shine through.
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [.white.opacity(0.46), .white.opacity(0.20),
+                            colors: [.white.opacity(0.72), .white.opacity(0.46),
                                      Color.naiRose.opacity(0.07 + tint)],
                             startPoint: .topLeading, endPoint: .bottomTrailing))
                     // diagonal sheen
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(
-                            colors: [.white.opacity(0.34), .white.opacity(0.0), .white.opacity(0.10)],
+                            colors: [.white.opacity(0.50), .white.opacity(0.0), .white.opacity(0.14)],
                             startPoint: .top, endPoint: .bottom))
                     // bright specular rim
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -57,7 +57,7 @@ struct GlassCard: ViewModifier {
                             lineWidth: 1.3)
                 }
             }
-            .shadow(color: Color.naiPink.opacity(0.14), radius: 14, x: 0, y: 7)
+            .shadow(color: Color.naiDeep.opacity(0.08), radius: 18, x: 0, y: 8)
     }
 }
 
@@ -87,14 +87,14 @@ struct PressableStyle: ButtonStyle {
 struct LiquidBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.99, green: 0.90, blue: 0.96),
-                                    Color(red: 0.93, green: 0.86, blue: 1.0),
-                                    Color(red: 0.82, green: 0.89, blue: 1.0)],
+            LinearGradient(colors: [Color(red: 1.0, green: 0.975, blue: 0.985),
+                                    Color(red: 0.985, green: 0.96, blue: 1.0),
+                                    Color(red: 0.95, green: 0.97, blue: 1.0)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            orb(Color.naiPink.opacity(0.62), 460, -130, -320)
-            orb(Color.naiPurple.opacity(0.55), 500, 150, 320)
-            orb(Color(red: 0.45, green: 0.82, blue: 1.0).opacity(0.45), 340, 110, -40)
-            orb(Color(red: 1.0, green: 0.76, blue: 0.60).opacity(0.36), 280, -160, 200)
+            orb(Color.naiPink.opacity(0.20), 460, -130, -320)
+            orb(Color.naiPurple.opacity(0.16), 500, 150, 320)
+            orb(Color(red: 0.45, green: 0.82, blue: 1.0).opacity(0.16), 340, 110, -40)
+            orb(Color(red: 1.0, green: 0.76, blue: 0.60).opacity(0.12), 280, -160, 200)
         }
         .ignoresSafeArea()
     }
@@ -155,7 +155,7 @@ struct DrawerTabBar: View {
             let base = CGFloat(tab) * seg
             let x = min(max(base + dragX, 0), seg)
             ZStack(alignment: .leading) {
-                Capsule().fill(LinearGradient(colors: [.white.opacity(0.40), .white.opacity(0.16)],
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.42)],
                                               startPoint: .top, endPoint: .bottom))
                 Capsule().strokeBorder(LinearGradient(
                     colors: [.white.opacity(0.95), Color.naiPink.opacity(0.45),
@@ -164,7 +164,7 @@ struct DrawerTabBar: View {
                 // selected magnifying refraction capsule, follows finger
                 Capsule()
                     .fill(LinearGradient(
-                        colors: [.white.opacity(0.62), Color.naiRose.opacity(0.20), .white.opacity(0.30)],
+                        colors: [.white.opacity(0.96), Color.naiRose.opacity(0.14), .white.opacity(0.78)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(Capsule().strokeBorder(LinearGradient(
                         colors: [.white, Color.naiPink.opacity(0.7),
@@ -369,10 +369,10 @@ struct ContentView: View {
             ScrollView {
                 if tab == 1 {
                     GalleryView(items: $history)
-                        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 120)
+                        .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 120)
                         .transition(.opacity)
                 } else {
-                VStack(spacing: 16) {
+                VStack(spacing: 22) {
                     header.riseIn(appeared, delay: 0.00)
                     previewCard.riseIn(appeared, delay: 0.07)
                     if result != nil { metaChips.riseIn(appeared, delay: 0.10) }
@@ -384,7 +384,7 @@ struct ContentView: View {
                     tipsCard.riseIn(appeared, delay: 0.27)
                     footer.riseIn(appeared, delay: 0.33)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .padding(.top, 10)
                 .padding(.bottom, 120)
                 }
@@ -392,7 +392,7 @@ struct ContentView: View {
             VStack {
                 Spacer()
                 DrawerTabBar(tab: $tab)
-                    .padding(.horizontal, 54)
+                    .padding(.horizontal, 44)
                     .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
@@ -473,7 +473,7 @@ struct ContentView: View {
                     .font(.yayuan(33))
                     .foregroundStyle(LinearGradient(colors: [Color.naiDeep, Color.naiViolet],
                                                     startPoint: .leading, endPoint: .trailing))
-                Text("˚✧₊+ Nai +₊✧˚ · v8 清透液态玻璃")
+                Text("˚✧₊+ Nai +₊✧˚ · v9 清透原生")
                     .font(.yayuan(13.5))
                     .foregroundStyle(Color.naiInk.opacity(0.55))
             }
@@ -526,7 +526,7 @@ struct ContentView: View {
                 .padding(12)
                 .transition(.scale(scale: 0.94).combined(with: .opacity))
             } else {
-                VStack(spacing: 16) {
+                VStack(spacing: 22) {
                     emptyArt
                     Text("选几张截图 拼成一张长图")
                         .font(.yayuan(20))
