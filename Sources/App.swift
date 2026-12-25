@@ -263,7 +263,7 @@ struct DrawerTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
-            Capsule().fill(Color.white.opacity(0.66))
+            Capsule().fill(LinearGradient(colors: [.white.opacity(0.52), .white.opacity(0.34)], startPoint: .top, endPoint: .bottom))
             Capsule().strokeBorder(Color(red: 0.86, green: 0.86, blue: 0.88).opacity(0.55), lineWidth: 0.7)
             HStack(spacing: 0) {
                 tabLabel(0, "拼图", "rectangle.on.rectangle")
@@ -289,9 +289,20 @@ struct DrawerTabBar: View {
         Button { setTab(i) } label: {
             ZStack {
                 if tab == i {
-                    Capsule()
-                        .fill(Color.white.opacity(0.88))
-                        .matchedGeometryEffect(id: "tabPill", in: ns)
+                    ZStack {
+                        Capsule()
+                            .fill(LinearGradient(colors: [.white.opacity(0.62), .white.opacity(0.38)],
+                                                 startPoint: .top, endPoint: .bottom))
+                        Capsule()
+                            .strokeBorder(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.35)],
+                                                         startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+                        Capsule()
+                            .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)],
+                                                 startPoint: .top, endPoint: .center))
+                            .padding(1.5)
+                    }
+                    .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 2)
+                    .matchedGeometryEffect(id: "tabPill", in: ns)
                 }
                 VStack(spacing: 3) {
                     Image(systemName: icon).font(.system(size: 18, weight: .light))
@@ -566,7 +577,7 @@ struct ContentView: View {
                     for item in history { try? FileManager.default.removeItem(at: item.url) }
                     history = HistoryStore.load()
                 }
-                Text("拼图 v10 1.8 build 12")
+                Text("拼图 v10 1.8 build 13")
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .regular))
