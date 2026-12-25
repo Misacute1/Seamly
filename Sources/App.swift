@@ -689,7 +689,7 @@ struct ContentView: View {
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Text("拼图 v10 1.8 build 15").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text("拼图 v10 1.8 build 16").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
             .frame(width: 220)
