@@ -10,54 +10,142 @@ struct StitchApp: App {
     }
 }
 
+// MARK: - Liquid glass styling
+
+extension Color {
+    static let naiPink = Color(red: 1.0, green: 0.45, blue: 0.68)
+    static let naiPurple = Color(red: 0.62, green: 0.45, blue: 0.98)
+    static let naiDeep = Color(red: 0.16, green: 0.08, blue: 0.24)
+}
+
+struct GlassCard: ViewModifier {
+    var radius: CGFloat = 28
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.15), Color.naiPink.opacity(0.45)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.2)
+            )
+            .shadow(color: Color.naiPurple.opacity(0.28), radius: 24, x: 0, y: 12)
+            .shadow(color: .black.opacity(0.12), radius: 6, x: 0, y: 2)
+    }
+}
+
+extension View {
+    func glassCard(radius: CGFloat = 28) -> some View {
+        modifier(GlassCard(radius: radius))
+    }
+}
+
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .brightness(configuration.isPressed ? 0.06 : 0)
+            .animation(.spring(response: 0.32, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+
+struct LiquidBackground: View {
+    @State private var drift = false
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.98, green: 0.90, blue: 0.96),
+                                    Color(red: 0.90, green: 0.86, blue: 1.0),
+                                    Color(red: 0.82, green: 0.90, blue: 1.0)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle()
+                .fill(Color.naiPink.opacity(0.45))
+                .frame(width: 340, height: 340)
+                .blur(radius: 70)
+                .offset(x: drift ? -110 : -140, y: drift ? -300 : -330)
+            Circle()
+                .fill(Color.naiPurple.opacity(0.42))
+                .frame(width: 380, height: 380)
+                .blur(radius: 80)
+                .offset(x: drift ? 150 : 120, y: drift ? 320 : 290)
+            Circle()
+                .fill(Color(red: 0.55, green: 0.85, blue: 1.0).opacity(0.35))
+                .frame(width: 260, height: 260)
+                .blur(radius: 60)
+                .offset(x: drift ? 90 : 60, y: drift ? -60 : -30)
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            withAnimation(.easeInOut(duration: 7).repeatForever(autoreverses: true)) {
+                drift = true
+            }
+        }
+    }
+}
+
+// MARK: - Main UI
+
 struct ContentView: View {
     @State private var items: [PhotosPickerItem] = []
     @State private var result: UIImage?
     @State private var resultURL: URL?
     @State private var status = "按顺序选截图 每张滚动约半屏到三分之二屏 保留重叠行"
     @State private var busy = false
+    @State private var appeared = false
+    @State private var savedTick = 0
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                if let r = result {
-                    Image(uiImage: r)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxHeight: 520)
-                }
-                Text(status)
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
-                    Text("选择截图").font(.title3)
-                }
-                if busy { ProgressView() }
-                if let url = resultURL {
-                    HStack(spacing: 28) {
-                        Button("保存到相册") { saveToPhotos(url) }
-                        ShareLink(item: url) { Text("分享 PNG") }
+        ZStack {
+            LiquidBackground()
+            ScrollView {
+                VStack(spacing: 18) {
+                    header
+                    previewCard
+                    statusPill
+                    pickerButton
+                    if resultURL != nil {
+                        actionRow
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
+                    tipsCard
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 36)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 24)
             }
-            .padding()
-            .navigationTitle("拼长图 v4")
-            .onChange(of: items) { _, v in
-                guard !v.isEmpty else { return }
-                busy = true
-                status = "正在拼接"
-                Task {
-                    var imgs: [CGImage] = []
-                    for item in v {
-                        if let data = try? await item.loadTransferable(type: Data.self),
-                           let ui = UIImage(data: data),
-                           let cg = ui.cgImage {
-                            imgs.append(cg)
-                        }
+            .scrollIndicators(.hidden)
+            if busy {
+                busyOverlay
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: busy)
+        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: resultURL)
+        .sensoryFeedback(.success, trigger: savedTick)
+        .onAppear {
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.85)) {
+                appeared = true
+            }
+        }
+        .onChange(of: items) { _, v in
+            guard !v.isEmpty else { return }
+            busy = true
+            status = "正在拼接"
+            Task {
+                var imgs: [CGImage] = []
+                for item in v {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let ui = UIImage(data: data),
+                       let cg = ui.cgImage {
+                        imgs.append(cg)
                     }
-                    let out = await Task.detached(priority: .userInitiated) {
-                        stitch(imgs)
-                    }.value
+                }
+                let out = await Task.detached(priority: .userInitiated) {
+                    stitch(imgs)
+                }.value
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
                     switch out {
                     case .success(let image, let dys, let methods):
                         let ui = UIImage(cgImage: image)
@@ -81,6 +169,182 @@ struct ContentView: View {
         }
     }
 
+    private var header: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 56, height: 56)
+                    .shadow(color: Color.naiPink.opacity(0.5), radius: 14, x: 0, y: 6)
+                Image(systemName: "rectangle.stack.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("拼长图")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.naiDeep)
+                Text("˚✧₊+ Nai +₊✧˚ · v5 液态玻璃")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.naiDeep.opacity(0.55))
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var previewCard: some View {
+        Group {
+            if let r = result {
+                Image(uiImage: r)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 560)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(10)
+                    .transition(.scale(scale: 0.94).combined(with: .opacity))
+            } else {
+                VStack(spacing: 14) {
+                    Image(systemName: "photo.stack")
+                        .font(.system(size: 52, weight: .light))
+                        .foregroundStyle(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                                                        startPoint: .top, endPoint: .bottom))
+                        .symbolEffect(.pulse, options: .repeating)
+                    Text("选几张截图 拼成一张长图")
+                        .font(.headline)
+                        .foregroundStyle(Color.naiDeep.opacity(0.8))
+                    Text("自动找重叠行对齐 原图 PNG 不压缩")
+                        .font(.footnote)
+                        .foregroundStyle(Color.naiDeep.opacity(0.5))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 54)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .glassCard()
+        .animation(.spring(response: 0.55, dampingFraction: 0.85), value: result == nil)
+    }
+
+    private var statusPill: some View {
+        HStack(spacing: 8) {
+            Image(systemName: resultURL == nil ? "info.circle.fill" : "checkmark.seal.fill")
+                .foregroundStyle(resultURL == nil ? Color.naiPurple : Color.naiPink)
+            Text(status)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.naiDeep.opacity(0.75))
+                .multilineTextAlignment(.leading)
+                .contentTransition(.opacity)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .glassCard(radius: 20)
+        .animation(.easeInOut(duration: 0.3), value: status)
+    }
+
+    private var pickerButton: some View {
+        PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
+            HStack(spacing: 10) {
+                Image(systemName: "photo.on.rectangle.angled")
+                    .font(.title3.weight(.semibold))
+                Text(result == nil ? "选择截图" : "重新选择截图")
+                    .font(.title3.weight(.bold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(
+                LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(.white.opacity(0.55), lineWidth: 1)
+            )
+            .shadow(color: Color.naiPink.opacity(0.45), radius: 18, x: 0, y: 8)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(busy)
+        .opacity(busy ? 0.6 : 1)
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 14) {
+            if let url = resultURL {
+                Button {
+                    saveToPhotos(url)
+                } label: {
+                    Label("保存到相册", systemImage: "square.and.arrow.down.fill")
+                        .font(.headline)
+                        .foregroundStyle(Color.naiDeep)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .glassCard(radius: 22)
+                }
+                .buttonStyle(PressableStyle())
+                ShareLink(item: url) {
+                    Label("分享 PNG", systemImage: "square.and.arrow.up.fill")
+                        .font(.headline)
+                        .foregroundStyle(Color.naiDeep)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .glassCard(radius: 22)
+                }
+                .buttonStyle(PressableStyle())
+            }
+        }
+    }
+
+    private var tipsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("怎么拼最稳", systemImage: "wand.and.stars")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.naiDeep.opacity(0.85))
+            tipRow("1", "从上往下按顺序截图 每张滚动约半屏")
+            tipRow("2", "相邻两张保留几行相同内容当重叠")
+            tipRow("3", "一次最多选 20 张 同一台手机的截图")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .glassCard(radius: 24)
+    }
+
+    private func tipRow(_ n: String, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            Text(n)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(LinearGradient(colors: [Color.naiPink, Color.naiPurple],
+                                                         startPoint: .top, endPoint: .bottom)))
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Color.naiDeep.opacity(0.65))
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var busyOverlay: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .controlSize(.large)
+                .tint(Color.naiPink)
+            Text("正在拼接…")
+                .font(.headline)
+                .foregroundStyle(Color.naiDeep)
+            Text("找重叠行对齐中")
+                .font(.footnote)
+                .foregroundStyle(Color.naiDeep.opacity(0.55))
+        }
+        .padding(.horizontal, 44)
+        .padding(.vertical, 34)
+        .glassCard(radius: 32)
+        .shadow(color: Color.naiPurple.opacity(0.35), radius: 30, x: 0, y: 14)
+    }
+
     func saveToPhotos(_ url: URL) {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
             guard auth == .authorized || auth == .limited else {
@@ -92,6 +356,7 @@ struct ContentView: View {
             }) { ok, _ in
                 DispatchQueue.main.async {
                     status = ok ? "已保存到相册 原图 PNG" : "保存失败"
+                    if ok { savedTick += 1 }
                 }
             }
         }
