@@ -112,7 +112,7 @@ struct HomeView: View {
                             .frame(width: 38, height: 38).background(StitchStyle.blue.opacity(0.09), in: Circle())
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 9) {
+                        HStack(alignment: .top, spacing: 12) {
                             ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
                                 VStack(spacing: 5) {
                                     Button {
@@ -120,16 +120,12 @@ struct HomeView: View {
                                     } label: {
                                         Group {
                                             if let thumbnail = batch.thumbnails[asset.localIdentifier] {
-                                                Image(uiImage: thumbnail).resizable().scaledToFill()
+                                                Image(uiImage: thumbnail).resizable().scaledToFit()
                                             } else { RoundedRectangle(cornerRadius: 11).fill(.quaternary) }
                                         }
-                                        .frame(width: 52, height: 74)
+                                        .frame(width: thumbnailWidth(for: asset), height: 172)
                                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                        .overlay(alignment: .bottomTrailing) {
-                                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                                .padding(5).background(.black.opacity(0.48), in: Circle()).padding(4)
-                                        }
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("放大查看第 \(index + 1) 张截图")
@@ -148,9 +144,10 @@ struct HomeView: View {
                                 Text(isWorking ? "正在合成长图" : "一键合成这批").foregroundStyle(.primary)
                             }
                             .font(.system(size: 14, weight: .semibold))
-                            .padding(.horizontal, 20)
-                            .frame(minHeight: 44)
-                            .glassEffect(.clear.interactive(), in: .capsule)
+                            .padding(.horizontal, 22)
+                            .frame(minHeight: 48)
+                            .glassEffect(.regular.tint(Color(white: 0.90)).interactive(), in: .capsule)
+                            .overlay(Capsule().strokeBorder(.black.opacity(0.15), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .disabled(isWorking)
@@ -186,6 +183,12 @@ struct HomeView: View {
             .padding(15)
             .stitchCard(radius: 21)
         }
+    }
+
+    private func thumbnailWidth(for asset: PHAsset) -> CGFloat {
+        guard asset.pixelHeight > 0 else { return 88 }
+        let aspect = CGFloat(asset.pixelWidth) / CGFloat(asset.pixelHeight)
+        return min(150, max(82, 172 * aspect))
     }
 
     private var manualSection: some View {
@@ -262,15 +265,9 @@ struct HomeView: View {
             }
             VStack(spacing: 14) {
                 Button { previewRoute = StitchPreviewRoute(content: .stitched(image)) } label: {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(uiImage: image).resizable().scaledToFit().frame(height: 340)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .frame(maxWidth: .infinity)
-                        Label("点按放大", systemImage: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(.black.opacity(0.55), in: Capsule()).padding(10)
-                    }
+                    Image(uiImage: image).resizable().scaledToFit().frame(height: 340)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

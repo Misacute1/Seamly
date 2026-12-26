@@ -34,91 +34,136 @@ struct ZoomablePhotoPreview: View {
     var failed = false
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var zoom: CGFloat = 1
-    @State private var lastZoom: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var dragStart: CGSize = .zero
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black.ignoresSafeArea()
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .scaleEffect(zoom)
-                        .offset(offset)
-                        .gesture(MagnificationGesture()
-                            .onChanged { value in zoom = min(5, max(1, lastZoom * value)) }
-                            .onEnded { _ in lastZoom = zoom; if zoom == 1 { offset = .zero; dragStart = .zero } })
-                        .simultaneousGesture(DragGesture(minimumDistance: 4)
-                            .onChanged { value in
-                                guard zoom > 1 else { return }
-                                offset = CGSize(width: dragStart.width + value.translation.width,
-                                                height: dragStart.height + value.translation.height)
-                            }
-                            .onEnded { _ in dragStart = offset })
-                        .onTapGesture(count: 2) {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                                zoom = zoom > 1 ? 1 : 2
-                                lastZoom = zoom
-                                if zoom == 1 { offset = .zero; dragStart = .zero }
-                            }
-                        }
-                } else if failed {
-                    ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
-                        .foregroundStyle(.white)
-                } else {
-                    ProgressView().tint(.white).controlSize(.large)
-                }
-                VStack {
-                    HStack {
-                        Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                        Spacer()
-                        Button {
-                            if let onClose { onClose() } else { dismiss() }
-                        } label: {
-                            Group {
-                                if reduceTransparency {
-                                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(.white).frame(width: 42, height: 42)
-                                        .background(.white.opacity(0.18), in: Circle())
-                                        .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
-                                } else {
-                                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(.white).frame(width: 42, height: 42)
-                                        .background(.black.opacity(0.28), in: Circle())
-                                        .overlay(Circle().strokeBorder(.white.opacity(0.42), lineWidth: 1))
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .contentShape(Circle())
-                        .zIndex(2)
-                        .tint(.white)
-                        .accessibilityLabel("关闭预览")
-                    }
-                    Spacer()
-                    Group {
-                        if reduceTransparency {
-                            Text("双指缩放 · 双击放大 · 放大后可拖动")
-                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
-                                .padding(.horizontal, 14).padding(.vertical, 9)
-                                .background(.white.opacity(0.16), in: Capsule())
-                        } else {
-                            Text("双指缩放 · 双击放大 · 放大后可拖动")
-                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                                .padding(.horizontal, 14).padding(.vertical, 9)
-                                .glassEffect(.clear, in: .capsule)
-                        }
-                    }
-                }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let image {
+                PhotoScrollView(image: image)
+                    .ignoresSafeArea()
+            } else if failed {
+                ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
+                    .foregroundStyle(.white)
+            } else {
+                ProgressView().tint(.white).controlSize(.large)
             }
         }
+        .overlay(alignment: .top) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.black.opacity(0.55), in: Capsule())
+                Spacer()
+                Button {
+                    if let onClose { onClose() } else { dismiss() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.65), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭预览")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+        }
+        .statusBarHidden(true)
         .preferredColorScheme(.dark)
+    }
+}
+
+private final class PhotoViewport: UIScrollView {
+    let photo = UIImageView()
+    var displayedImage: UIImage?
+    private var fittedBounds: CGSize = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        minimumZoomScale = 1
+        maximumZoomScale = 5
+        contentInsetAdjustmentBehavior = .never
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = true
+        backgroundColor = .black
+        photo.contentMode = .scaleToFill
+        photo.isUserInteractionEnabled = true
+        addSubview(photo)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setImage(_ image: UIImage) {
+        guard displayedImage !== image else { return }
+        displayedImage = image
+        photo.image = image
+        fittedBounds = .zero
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != fittedBounds, bounds.width > 0, bounds.height > 0,
+              let image = displayedImage, image.size.width > 0, image.size.height > 0 else { return }
+        fittedBounds = bounds.size
+        setZoomScale(1, animated: false)
+        contentInset = .zero
+        let height = bounds.width * image.size.height / image.size.width
+        photo.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        contentSize = photo.frame.size
+        centerPhoto()
+        contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+    }
+
+    func centerPhoto() {
+        let horizontal = max(0, (bounds.width - contentSize.width) / 2)
+        let vertical = max(0, (bounds.height - contentSize.height) / 2)
+        contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
+    }
+}
+
+private struct PhotoScrollView: UIViewRepresentable {
+    let image: UIImage
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> PhotoViewport {
+        let view = PhotoViewport(frame: .zero)
+        view.delegate = context.coordinator
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
+        tap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(tap)
+        view.setImage(image)
+        return view
+    }
+
+    func updateUIView(_ uiView: PhotoViewport, context: Context) {
+        uiView.setImage(image)
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+            (scrollView as? PhotoViewport)?.photo
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            (scrollView as? PhotoViewport)?.centerPhoto()
+        }
+
+        @objc func doubleTap(_ gesture: UITapGestureRecognizer) {
+            guard let view = gesture.view as? PhotoViewport else { return }
+            if view.zoomScale > 1 {
+                view.setZoomScale(1, animated: true)
+            } else {
+                let point = gesture.location(in: view.photo)
+                let size = CGSize(width: view.bounds.width / 2, height: view.bounds.height / 2)
+                view.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                                     width: size.width, height: size.height), animated: true)
+            }
+        }
     }
 }

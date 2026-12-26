@@ -9,24 +9,13 @@ enum StitchStyle {
 
 struct StitchCard: ViewModifier {
     var radius: CGFloat = 21
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        Group {
-            if reduceTransparency {
-                content
-                    .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
-            } else {
-                content
-                    .glassEffect(.clear, in: shape)
-                    .overlay(shape.strokeBorder(
-                        LinearGradient(colors: [.white, .black.opacity(0.055), .white.opacity(0.82)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-            }
-        }
-        .shadow(color: Color.black.opacity(0.035), radius: 13, x: 0, y: 5)
+        content
+            .background(shape.fill(Color.white))
+            .overlay(shape.strokeBorder(Color.black.opacity(0.09), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.018), radius: 5, x: 0, y: 2)
     }
 }
 

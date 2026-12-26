@@ -65,8 +65,8 @@ final class ScreenshotBatchStore: ObservableObject {
             let options = PHImageRequestOptions()
             options.deliveryMode = .opportunistic
             options.resizeMode = .fast
-            manager.requestImage(for: asset, targetSize: CGSize(width: 150, height: 230),
-                                 contentMode: .aspectFill, options: options) { [weak self] image, _ in
+            manager.requestImage(for: asset, targetSize: CGSize(width: 360, height: 600),
+                                 contentMode: .aspectFit, options: options) { [weak self] image, _ in
                 guard let image else { return }
                 Task { @MainActor in self?.thumbnails[asset.localIdentifier] = image }
             }
