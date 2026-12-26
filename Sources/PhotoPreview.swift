@@ -77,24 +77,36 @@ struct ZoomablePhotoPreview: View {
                         Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                         Spacer()
                         Button { dismiss() } label: {
-                            Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white).frame(width: 42, height: 42)
-                                .background {
-                                    if reduceTransparency { Circle().fill(.gray.opacity(0.42)) }
-                                    else { Color.clear.glassEffect(.regular.interactive(), in: .circle) }
+                            Group {
+                                if reduceTransparency {
+                                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.white).frame(width: 42, height: 42)
+                                        .background(.white.opacity(0.18), in: Circle())
+                                } else {
+                                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.white).frame(width: 42, height: 42)
+                                        .glassEffect(.clear.interactive(), in: .circle)
                                 }
+                            }
                         }
                         .buttonStyle(.plain)
+                        .tint(.white)
                         .accessibilityLabel("关闭预览")
                     }
                     Spacer()
-                    Text("双指缩放 · 双击放大 · 放大后可拖动")
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background {
-                            if reduceTransparency { Capsule().fill(.gray.opacity(0.42)) }
-                            else { Color.clear.glassEffect(.regular, in: .capsule) }
+                    Group {
+                        if reduceTransparency {
+                            Text("双指缩放 · 双击放大 · 放大后可拖动")
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(.white.opacity(0.16), in: Capsule())
+                        } else {
+                            Text("双指缩放 · 双击放大 · 放大后可拖动")
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .glassEffect(.clear, in: .capsule)
                         }
+                    }
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
             }

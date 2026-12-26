@@ -12,23 +12,21 @@ struct StitchCard: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        content
-            .background {
-                let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-                if reduceTransparency {
-                    shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
-                } else {
-                    Color.clear.glassEffect(.regular, in: shape)
-                }
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if reduceTransparency {
+                content
+                    .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
+            } else {
+                content
+                    .glassEffect(.clear, in: shape)
+                    .overlay(shape.strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.3), .white.opacity(0.72)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.92), .white.opacity(0.26), .white.opacity(0.7)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1)
-            }
-            .shadow(color: Color.black.opacity(0.035), radius: 13, x: 0, y: 5)
+        }
+        .shadow(color: Color.black.opacity(0.035), radius: 13, x: 0, y: 5)
     }
 }
 
@@ -45,23 +43,5 @@ struct StitchBackdrop: View {
             Circle().fill(Color.purple.opacity(0.055)).frame(width: 280).blur(radius: 80).offset(x: 150, y: 450)
         }
         .ignoresSafeArea()
-    }
-}
-
-struct GlassCapsule<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        content
-            .padding(.horizontal, 15)
-            .frame(minHeight: 44)
-            .background {
-                if reduceTransparency {
-                    Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
-                } else {
-                    Capsule().fill(.clear).glassEffect(.regular.interactive(), in: .capsule)
-                }
-            }
     }
 }

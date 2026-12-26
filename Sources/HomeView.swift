@@ -23,8 +23,7 @@ struct HomeView: View {
         NavigationStack {
             ZStack {
                 StitchBackdrop()
-                GlassEffectContainer(spacing: 16) {
-                    ScrollView(showsIndicators: false) {
+                ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 19) {
                         header
                         batchSection
@@ -36,7 +35,6 @@ struct HomeView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 10)
                     .padding(.bottom, 30)
-                    }
                 }
                 if isWorking { progressOverlay }
             }
@@ -77,13 +75,7 @@ struct HomeView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(StitchStyle.ink)
                     .frame(width: 42, height: 42)
-                    .background {
-                        if reduceTransparency {
-                            Circle().fill(Color(uiColor: .secondarySystemGroupedBackground))
-                        } else {
-                            Color.clear.glassEffect(.regular.interactive(), in: .circle)
-                        }
-                    }
+                    .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.08)).interactive(), in: .circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("拼接历史")
@@ -97,10 +89,14 @@ struct HomeView: View {
                 Spacer()
                 Button { Task { await batch.refresh() } } label: {
                     if batch.isLoading { ProgressView().tint(StitchStyle.blue) }
-                    else { Label("重新识别", systemImage: "arrow.clockwise").font(.system(size: 13, weight: .semibold)) }
+                    else {
+                        Label("重新识别", systemImage: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 12).frame(minHeight: 38)
+                            .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.08)).interactive(), in: .capsule)
+                    }
                 }
-                .buttonStyle(.glass)
-                .tint(StitchStyle.blue)
+                .buttonStyle(.plain)
                 .disabled(batch.isLoading || isWorking)
             }
             VStack(alignment: .leading, spacing: 16) {
@@ -143,14 +139,23 @@ struct HomeView: View {
                         }
                         .padding(.vertical, 2)
                     }
-                    Button { Task { await stitchRecentBatch() } } label: {
-                        Label(isWorking ? "正在合成长图" : "一键合成这批", systemImage: "bolt.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(maxWidth: .infinity, minHeight: 48)
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button { Task { await stitchRecentBatch() } } label: {
+                            HStack(spacing: 9) {
+                                if isWorking { ProgressView().controlSize(.small) }
+                                else { Image(systemName: "bolt.fill").foregroundStyle(StitchStyle.blue) }
+                                Text(isWorking ? "正在合成长图" : "一键合成这批").foregroundStyle(.primary)
+                            }
+                            .font(.system(size: 14, weight: .semibold))
+                            .padding(.horizontal, 20)
+                            .frame(minHeight: 44)
+                            .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.11)).interactive(), in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isWorking)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(StitchStyle.blue)
-                    .disabled(isWorking)
                 } else if batch.authorization == .denied || batch.authorization == .restricted {
                     ContentUnavailableView {
                         Label("需要相册权限", systemImage: "photo.badge.exclamationmark")
@@ -197,17 +202,17 @@ struct HomeView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(StitchStyle.blue)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .fill(.clear).glassEffect(.clear.interactive(), in: .rect(cornerRadius: 15))
-                        }
+                        .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.07)).interactive(), in: .rect(cornerRadius: 15))
                 }
+                .buttonStyle(.plain)
                 .disabled(isWorking)
                 if manualSelection.count >= 2 {
                     Button { Task { await stitchManualSelection() } } label: {
-                        Text("拼接所选截图").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 48)
+                        Text("拼接所选截图").font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(StitchStyle.ink).frame(maxWidth: .infinity, minHeight: 44)
+                            .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.1)).interactive(), in: .capsule)
                     }
-                    .buttonStyle(.glass).tint(StitchStyle.blue)
+                    .buttonStyle(.plain)
                     .disabled(isWorking)
                 }
                 Text("最多 20 张 · 按选择顺序拼接").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -273,14 +278,17 @@ struct HomeView: View {
                 if let resultURL {
                     HStack(spacing: 10) {
                         ShareLink(item: resultURL) {
-                            Label("分享", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 48)
+                            Label("分享", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .glassEffect(.clear.interactive(), in: .capsule)
                         }
-                        .buttonStyle(.glass)
-                        .tint(StitchStyle.blue)
+                        .buttonStyle(.plain)
                         Button { Task { await saveToPhotos(resultURL) } } label: {
-                            Label("保存到照片", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity, minHeight: 48)
+                            Label("保存到照片", systemImage: "square.and.arrow.down")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.1)).interactive(), in: .capsule)
                         }
-                        .buttonStyle(.glassProminent).tint(StitchStyle.blue)
+                        .buttonStyle(.plain)
                     }
                     .font(.system(size: 14, weight: .semibold))
                 }
