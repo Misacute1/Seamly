@@ -11,45 +11,137 @@ struct StitchApp: App {
     }
 }
 
-// MARK: - Design system (v10 white transparent liquid glass, user-locked sizes)
-// Locked: header 37 / section 25 / card 16 / sub 11 / right blue 13 (card-3)
-// Gallery date 13 / size 8 centered. Drawer 240x64 bottom 20 liquid glass drag. Top capsule 96x52.
+// MARK: - Design system (build20 Liquid Glass material tiers)
+// Root cause of the grey "cement" look in build19: one GlassEffectContainer
+// wrapped the whole scrolling page, so every card/button merged into a single
+// frosted mass; large content cards and the controls nested inside them all
+// used .regular glass (glass on glass) over a near-white background with no
+// colour to refract, and #8A subtext sat on that grey.
+// Tiers now separate content from the functional glass layer:
+//   contentCard   large cards: .clear glass, white tint, edge highlight.
+//                 Highly transparent so background colour/brightness show
+//                 through; dark text stays legible on the light backdrop.
+//   glassButton   standalone actions on the background: .regular interactive
+//                 glass, blue tint only as an accent, never opaque blue.
+//   insetControl  controls sitting ON a card: tinted fill + hairline, no
+//                 second glass layer (Apple: never glass on glass).
+//   floatingGlass nav/menu/search/busy surfaces floating over content:
+//                 .regular glass with a light white tint for legibility.
+// Type follows the iOS native scale: 34 / 22 / 17 / 15 / 13 / 11 / 10.
 
 extension Color {
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.08)          // #111
     static let softInk = Color(red: 0.10, green: 0.10, blue: 0.12)      // #1A1A1E
-    static let subGray = Color(red: 0.54, green: 0.54, blue: 0.56)      // #8A8A8E
+    static let subGray = Color(red: 0.40, green: 0.42, blue: 0.46)      // secondary, darkened for contrast on glass
     static let accentBlue = Color(red: 0.04, green: 0.52, blue: 1.0)    // #0A84FF
 }
 
 extension Font {
-    // 浪漫雅圆 Serif, no synthetic heavy. User-locked fixed sizes:
-    // no relativeTo, so Dynamic Type cannot drift them on device.
+    // 浪漫雅圆 Serif, native type scale sizes, fixed so Dynamic Type
+    // cannot drift them on device.
     static func yayuan(_ size: CGFloat) -> Font {
         .custom("YaYuanSerif-Medium", size: size)
     }
 }
 
-struct GlassCard: ViewModifier {
-    var radius: CGFloat = 18
+// Specular edge: bright at the top, fading down the sides, faint cool
+// reflection at the bottom. Drawn above the material, below nothing else,
+// and never intercepts touches.
+struct GlassEdge: ViewModifier {
+    var radius: CGFloat
     func body(content: Content) -> some View {
-        // iOS 26 native Liquid Glass. No Material and no painted white/grey
-        // gradient: the system supplies refraction, specular edge and the
-        // interactive press response. This is used for every card, button,
-        // capsule and menu in the app.
-        // Cards use regular glass; capsule-shaped controls are interactive.
-        // No extra shadow layer on every surface: native glass supplies its
-        // own edge/depth, and dozens of shadows were a frame-rate cost.
-        if radius == 18 {
-            content.glassEffect(.regular, in: .rect(cornerRadius: radius))
-        } else {
-            content.glassEffect(.regular.interactive(), in: .rect(cornerRadius: radius))
+        content.overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: [Color.white.opacity(0.95),
+                                            Color.white.opacity(0.35),
+                                            Color(red: 0.62, green: 0.78, blue: 1.0).opacity(0.28)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+struct ContentCard: ViewModifier {
+    var radius: CGFloat = 24
+    func body(content: Content) -> some View {
+        content
+            .glassEffect(.clear.tint(Color.white.opacity(0.30)),
+                         in: .rect(cornerRadius: radius))
+            .modifier(GlassEdge(radius: radius))
+            .shadow(color: Color(red: 0.20, green: 0.35, blue: 0.60).opacity(0.08),
+                    radius: 16, x: 0, y: 6)
+    }
+}
+
+struct GlassButtonSurface: ViewModifier {
+    var radius: CGFloat = 22
+    var prominent = false
+    func body(content: Content) -> some View {
+        content
+            .glassEffect(.regular.tint(prominent ? Color.accentBlue.opacity(0.20)
+                                                  : Color.white.opacity(0.38)).interactive(),
+                         in: .rect(cornerRadius: radius))
+            .modifier(GlassEdge(radius: radius))
+            .shadow(color: Color(red: 0.20, green: 0.35, blue: 0.60).opacity(0.10),
+                    radius: 10, x: 0, y: 3)
+    }
+}
+
+struct FloatingGlass: ViewModifier {
+    var radius: CGFloat = 22
+    func body(content: Content) -> some View {
+        content
+            .glassEffect(.regular.tint(Color.white.opacity(0.42)),
+                         in: .rect(cornerRadius: radius))
+            .modifier(GlassEdge(radius: radius))
+            .shadow(color: Color.black.opacity(0.08), radius: 18, x: 0, y: 6)
+    }
+}
+
+// Controls on top of a card: translucent tinted fill and a hairline,
+// deliberately not a second glass layer.
+struct InsetControl: ViewModifier {
+    var radius: CGFloat = 22
+    var prominent = false
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(prominent ? Color.accentBlue.opacity(0.14)
+                                    : Color.white.opacity(0.55))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.85), lineWidth: 0.8)
+                    }
+            }
+    }
+}
+
+struct IconTile: ViewModifier {
+    var blue: Bool
+    func body(content: Content) -> some View {
+        content.background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(blue ? Color.accentBlue.opacity(0.12) : Color.white.opacity(0.60))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.90), lineWidth: 0.8)
+                }
         }
     }
 }
 
 extension View {
-    func glassCard(radius: CGFloat = 18) -> some View { modifier(GlassCard(radius: radius)) }
+    func contentCard(radius: CGFloat = 24) -> some View { modifier(ContentCard(radius: radius)) }
+    func glassButton(radius: CGFloat = 22, prominent: Bool = false) -> some View {
+        modifier(GlassButtonSurface(radius: radius, prominent: prominent))
+    }
+    func floatingGlass(radius: CGFloat = 22) -> some View { modifier(FloatingGlass(radius: radius)) }
+    func insetControl(radius: CGFloat = 22, prominent: Bool = false) -> some View {
+        modifier(InsetControl(radius: radius, prominent: prominent))
+    }
     func riseIn(_ shown: Bool, delay: Double, reduceMotion: Bool) -> some View {
         opacity(shown ? 1 : 0)
             .offset(y: (shown || reduceMotion) ? 0 : 16)
@@ -74,18 +166,19 @@ struct PressableStyle: ButtonStyle {
 struct LiquidBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.985, green: 0.992, blue: 1.0),
-                                    .white,
-                                    Color(red: 0.99, green: 0.995, blue: 1.0)],
+            LinearGradient(colors: [Color(red: 0.93, green: 0.97, blue: 1.0),
+                                    Color(red: 0.97, green: 0.99, blue: 1.0),
+                                    Color(red: 0.94, green: 0.96, blue: 1.0)],
                            startPoint: .top, endPoint: .bottom)
-            // Very pale colour fields crossing glass edges so native
-            // refraction is visible without turning the white UI grey.
-            blob(340, -190, -260, Color(red: 0.72, green: 0.86, blue: 1.0), 0.20)
-            blob(300, 210, -60, Color(red: 0.78, green: 0.95, blue: 0.90), 0.16)
-            blob(380, -220, 260, Color(red: 0.86, green: 0.90, blue: 1.0), 0.15)
-            blob(320, 200, 430, Color(red: 0.80, green: 0.92, blue: 1.0), 0.17)
+            // Saturated-but-light colour fields. Clear glass needs colour
+            // behind it to refract; on near-white it renders as grey.
+            // Fields cross card edges so the lensing reads at the rim.
+            blob(420, -150, -300, Color(red: 0.45, green: 0.72, blue: 1.0), 0.42)
+            blob(360, 190, -120, Color(red: 0.45, green: 0.92, blue: 0.82), 0.34)
+            blob(460, -190, 210, Color(red: 0.66, green: 0.72, blue: 1.0), 0.36)
+            blob(380, 200, 430, Color(red: 0.50, green: 0.80, blue: 1.0), 0.38)
+            blob(300, 60, 760, Color(red: 1.0, green: 0.82, blue: 0.70), 0.26)
         }
-        .drawingGroup()
         .ignoresSafeArea()
     }
     private func blob(_ size: CGFloat, _ x: CGFloat, _ y: CGFloat, _ color: Color, _ a: Double) -> some View {
@@ -260,7 +353,7 @@ final class BatchStore: ObservableObject {
     }
 }
 
-// MARK: - Bottom drawer tab bar (240x64, bottom 20, liquid glass pill)
+// MARK: - Bottom drawer tab bar (240x64 floating glass shell, fill selection pill)
 
 struct DrawerTabBar: View {
     @Binding var tab: Int
@@ -276,24 +369,35 @@ struct DrawerTabBar: View {
         return raw
     }
     private var effectiveTab: Int { pillX > 0 ? 1 : 0 }
-    private var pillScale: CGFloat { dragging && !reduceMotion ? 1.38 : 1.0 }
+    private var pillScale: CGFloat { dragging && !reduceMotion ? 1.10 : 1.0 }
     @Namespace private var glassNamespace
     var body: some View {
-        GlassEffectContainer(spacing: 18) {
+        GlassEffectContainer(spacing: 8) {
         ZStack {
             Color.clear
                 .frame(width: 240, height: 64)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.tint(Color.white.opacity(0.38)), in: .capsule)
                 .glassEffectID("drawer-shell", in: glassNamespace)
-            // Native Liquid Glass selected pill. It grows while held and
-            // follows the finger, then springs to the nearest tab.
-            Color.clear
+                .overlay {
+                    Capsule().strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(0.95),
+                                                Color.white.opacity(0.30)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.8)
+                        .allowsHitTesting(false)
+                }
+            // Selected pill sits ON the glass shell, so it is a light
+            // vibrant fill, not a second glass layer. Growth is capped
+            // (1.10 / 1.06) so it never clips outside the shell.
+            Capsule()
+                .fill(Color.white.opacity(0.78))
+                .overlay {
+                    Capsule().strokeBorder(Color.white.opacity(0.95), lineWidth: 0.8)
+                }
             .frame(width: 116, height: 56)
-            .glassEffect(.clear.interactive(), in: .capsule)
-            .glassEffectID("drawer-selection", in: glassNamespace)
-            .scaleEffect(x: pillScale, y: dragging && !reduceMotion ? 1.46 : 1.0)
-            .shadow(color: Color.black.opacity(dragging ? 0.14 : 0.06), radius: dragging ? 18 : 8, x: 0, y: dragging ? 8 : 2)
-            .offset(x: pillX, y: dragging && !reduceMotion ? -7 : 0)
+            .scaleEffect(x: pillScale, y: dragging && !reduceMotion ? 1.06 : 1.0)
+            .shadow(color: Color.black.opacity(dragging ? 0.10 : 0.05), radius: dragging ? 12 : 6, x: 0, y: dragging ? 4 : 2)
+            .offset(x: pillX, y: dragging && !reduceMotion ? -2 : 0)
             .animation(dragging ? .spring(response: 0.32, dampingFraction: 0.72) : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)), value: dragging)
             .animation(dragging ? nil : (reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.68)), value: pillX)
             HStack(spacing: 0) {
@@ -301,14 +405,10 @@ struct DrawerTabBar: View {
                 tabLabel(1, "已拼", "photo")
             }
             .padding(4)
-            .scaleEffect(dragging && !reduceMotion ? 1.06 : 1.0)
-            .animation(.spring(response: 0.32, dampingFraction: 0.72), value: dragging)
         }
         }
         .frame(width: 240, height: 64)
-        .scaleEffect(dragging && !reduceMotion ? 1.04 : 1.0)
-        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: dragging)
-        .shadow(color: Color.black.opacity(0.07), radius: 20, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.08), radius: 16, x: 0, y: 5)
         .contentShape(Capsule())
         .simultaneousGesture(DragGesture(minimumDistance: 0)
             .onChanged { v in
@@ -338,7 +438,7 @@ struct DrawerTabBar: View {
         Button { setTab(i) } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 18, weight: .light))
-                Text(title).font(.yayuan(12))
+                Text(title).font(.yayuan(11))
             }
             .foregroundStyle(effectiveTab == i ? Color.accentBlue : Color.ink)
             .frame(width: 116, height: 56)
@@ -378,7 +478,7 @@ struct GalleryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text("已拼").font(.yayuan(37)).foregroundStyle(Color.ink)
+                Text("已拼").font(.yayuan(34)).foregroundStyle(Color.ink)
                 Spacer()
                 topCapsule
             }
@@ -386,15 +486,15 @@ struct GalleryView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(Color.subGray)
                 TextField("搜索长图", text: $query)
-                    .font(.yayuan(13)).foregroundStyle(Color.ink)
+                    .font(.yayuan(15)).foregroundStyle(Color.ink)
                     .autocorrectionDisabled()
             }
             .padding(.horizontal, 16)
             .frame(height: 44)
-            .glassCard(radius: 22)
+            .floatingGlass(radius: 22)
             .padding(.bottom, 16)
             HStack(alignment: .center) {
-                Text("图库").font(.yayuan(25)).foregroundStyle(Color.ink)
+                Text("图库").font(.yayuan(22)).foregroundStyle(Color.ink)
                 Spacer()
                 Text("共 \(filtered.count) 张").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
             }
@@ -404,16 +504,16 @@ struct GalleryView: View {
                     Image(systemName: "photo.on.rectangle")
                         .font(.system(size: 34, weight: .light)).foregroundStyle(Color.subGray)
                     Text(items.isEmpty ? "还没有拼好的长图" : "没搜到长图")
-                        .font(.yayuan(16)).foregroundStyle(Color.softInk)
-                    Text("拼好会自动存到这里").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                        .font(.yayuan(17)).foregroundStyle(Color.softInk)
+                    Text("拼好会自动存到这里").font(.yayuan(13)).foregroundStyle(Color.subGray)
                     Button { tab = 0 } label: {
-                        Text("去拼一张").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                            .frame(width: 180, height: 44).glassCard(radius: 22)
+                        Text("去拼一张").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                            .frame(width: 180, height: 44).insetControl(radius: 22, prominent: true)
                     }
                     .buttonStyle(PressableStyle())
                     .padding(.top, 6)
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 44).glassCard()
+                .frame(maxWidth: .infinity).padding(.vertical, 44).contentCard()
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                     GridItem(.flexible(), spacing: 12)], spacing: 20) {
@@ -437,7 +537,7 @@ struct GalleryView: View {
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 8)
                                 Text(item.width > 0 ? "\(item.width) × \(item.height) \(item.url.pathExtension.uppercased())" : "\(item.url.pathExtension.uppercased())")
-                                    .font(.yayuan(8)).foregroundStyle(Color.subGray)
+                                    .font(.yayuan(10)).foregroundStyle(Color.subGray)
                                     .multilineTextAlignment(.center)
                                     .padding(.top, 3)
                             }
@@ -462,19 +562,19 @@ struct GalleryView: View {
                         }
                         HStack(spacing: 12) {
                             Button { closeDetail() } label: {
-                                Text("关闭").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                                    .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                                Text("关闭").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                                    .frame(maxWidth: .infinity, minHeight: 44).glassButton(radius: 22)
                             }.buttonStyle(PressableStyle())
                             ShareLink(item: item.url) {
-                                Text("分享").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                                    .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                                Text("分享").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                                    .frame(maxWidth: .infinity, minHeight: 44).glassButton(radius: 22)
                             }.buttonStyle(PressableStyle())
                             Button(role: .destructive) {
                                 try? FileManager.default.removeItem(at: item.url)
                                 items = HistoryStore.load(); closeDetail()
                             } label: {
                                 Image(systemName: "trash").font(.system(size: 16)).foregroundStyle(.red)
-                                    .frame(width: 56, height: 44).glassCard(radius: 22)
+                                    .frame(width: 56, height: 44).glassButton(radius: 22)
                             }.buttonStyle(PressableStyle())
                         }
                     }
@@ -507,7 +607,7 @@ struct HistoryDetail: View {
             LiquidBackground()
             VStack(spacing: 14) {
                 HStack {
-                    Text("长图").font(.yayuan(25)).foregroundStyle(Color.ink)
+                    Text("长图").font(.yayuan(22)).foregroundStyle(Color.ink)
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.subGray)
@@ -528,23 +628,23 @@ struct HistoryDetail: View {
                         }
                     }
                     Text("\(img.cgImage?.width ?? 0) × \(img.cgImage?.height ?? 0) \(max(1, item.bytes / 1024)) KB 双指缩放")
-                        .font(.yayuan(11)).foregroundStyle(Color.subGray)
+                        .font(.yayuan(13)).foregroundStyle(Color.subGray)
                 }
                 if !status.isEmpty {
                     Text(status).font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                 }
                 HStack(spacing: 12) {
                     Button { save() } label: {
-                        Text("保存到相册").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                            .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                        Text("保存到相册").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).glassButton(radius: 22)
                     }.buttonStyle(PressableStyle())
                     ShareLink(item: item.url) {
-                        Text("分享").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                            .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                        Text("分享").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).glassButton(radius: 22)
                     }.buttonStyle(PressableStyle())
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Image(systemName: "trash").font(.system(size: 16)).foregroundStyle(.red)
-                            .frame(width: 56, height: 44).glassCard(radius: 22)
+                            .frame(width: 56, height: 44).glassButton(radius: 22)
                     }.buttonStyle(PressableStyle())
                 }
             }
@@ -596,11 +696,11 @@ struct BatchPreview: View {
             VStack {
                 HStack {
                     Text("\(index + 1) \(assets.count)").font(.yayuan(13)).foregroundStyle(Color.softInk)
-                        .padding(.horizontal, 14).frame(height: 36).glassCard(radius: 18)
+                        .padding(.horizontal, 14).frame(height: 36).floatingGlass(radius: 18)
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color.ink).frame(width: 36, height: 36).glassCard(radius: 18)
+                            .foregroundStyle(Color.ink).frame(width: 36, height: 36).floatingGlass(radius: 18)
                     }.buttonStyle(PressableStyle())
                 }
                 Spacer()
@@ -651,7 +751,6 @@ struct ContentView: View {
         ZStack {
             LiquidBackground()
             ScrollView(showsIndicators: false) {
-                GlassEffectContainer(spacing: 24) {
                 Group {
                     if tab == 1 {
                         GalleryView(items: $history, tab: $tab, topCapsule: AnyView(topCapsule))
@@ -664,7 +763,6 @@ struct ContentView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 118)
-                }
             }
             VStack {
                 Spacer()
@@ -733,7 +831,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 14)
         .frame(width: 96, height: 52)
-        .glassCard(radius: 26)
+        .floatingGlass(radius: 26)
     }
 
     // MARK: Custom white glass menu (no system grey menu)
@@ -751,7 +849,7 @@ struct ContentView: View {
                         withAnimation(.easeOut(duration: 0.18)) { showMenu = false }
                     } label: {
                         HStack {
-                            Text(fmt).font(.yayuan(16)).foregroundStyle(Color.softInk)
+                            Text(fmt).font(.yayuan(17)).foregroundStyle(Color.softInk)
                             Spacer()
                             if outputFormat == fmt {
                                 Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
@@ -762,22 +860,22 @@ struct ContentView: View {
                     }
                     .buttonStyle(PressableStyle())
                 }
-                Rectangle().fill(Color(red: 0.85, green: 0.85, blue: 0.88).opacity(0.6))
+                Rectangle().fill(Color(red: 0.55, green: 0.62, blue: 0.72).opacity(0.22))
                     .frame(height: 0.7).padding(.horizontal, 16).padding(.vertical, 6)
                 Button {
                     for item in history { try? FileManager.default.removeItem(at: item.url) }
                     history = HistoryStore.load()
                     withAnimation(.easeOut(duration: 0.18)) { showMenu = false }
                 } label: {
-                    Text("清空已拼历史").font(.yayuan(16)).foregroundStyle(.red)
+                    Text("清空已拼历史").font(.yayuan(17)).foregroundStyle(.red)
                         .padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                Text("拼图 v10 1.8 build 19").font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text("拼图 v10 1.8 build 20").font(.yayuan(11)).foregroundStyle(Color.subGray)
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
             }
             .frame(width: 220)
-            .glassCard(radius: 20)
+            .floatingGlass(radius: 20)
             .padding(.trailing, 16).padding(.top, 72)
         }
     }
@@ -787,7 +885,7 @@ struct ContentView: View {
     private var stitchPage: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text("拼图").font(.yayuan(37)).foregroundStyle(Color.ink)
+                Text("拼图").font(.yayuan(34)).foregroundStyle(Color.ink)
                 Spacer()
                 topCapsule
             }
@@ -795,7 +893,7 @@ struct ContentView: View {
             .riseIn(appeared, delay: 0, reduceMotion: reduceMotion)
 
             HStack(alignment: .center, spacing: 8) {
-                Text("最近一批截图").font(.yayuan(25)).foregroundStyle(Color.ink)
+                Text("最近一批截图").font(.yayuan(22)).foregroundStyle(Color.ink)
                 if !batch.assets.isEmpty {
                     Text("\(batch.latestText)").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
                 }
@@ -807,7 +905,7 @@ struct ContentView: View {
                 .padding(.bottom, 16)
                 .riseIn(appeared, delay: 0.14, reduceMotion: reduceMotion)
 
-            Text("开始拼图").font(.yayuan(25)).foregroundStyle(Color.ink)
+            Text("开始拼图").font(.yayuan(22)).foregroundStyle(Color.ink)
                 .padding(.bottom, 12)
                 .riseIn(appeared, delay: 0.21, reduceMotion: reduceMotion)
 
@@ -827,7 +925,7 @@ struct ContentView: View {
                     .padding(.top, 12)
             }
 
-            Text("怎么拼最稳").font(.yayuan(25)).foregroundStyle(Color.ink)
+            Text("怎么拼最稳").font(.yayuan(22)).foregroundStyle(Color.ink)
                 .padding(.top, 16).padding(.bottom, 12)
                 .riseIn(appeared, delay: 0.42, reduceMotion: reduceMotion)
             tipsCard.riseIn(appeared, delay: 0.49, reduceMotion: reduceMotion)
@@ -838,8 +936,8 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             if !batch.assets.isEmpty {
                 Text("同批截图 \(batch.assets.count) 张")
-                    .font(.yayuan(16)).foregroundStyle(Color.softInk)
-                Text(batch.rangeText).font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    .font(.yayuan(17)).foregroundStyle(Color.softInk)
+                Text(batch.rangeText).font(.yayuan(13)).foregroundStyle(Color.subGray)
                     .padding(.top, -8)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -890,21 +988,21 @@ struct ContentView: View {
                 Button { Task { await runBatch() } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "bolt").font(.system(size: 14, weight: .light))
-                        Text("一键合成这批").font(.yayuan(14))
+                        Text("一键合成这批").font(.yayuan(15))
                     }
                     .foregroundStyle(Color.accentBlue)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .glassCard(radius: 22)
+                    .insetControl(radius: 22, prominent: true)
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(busy)
             } else {
                 Text(batch.auth == .denied || batch.auth == .restricted
                      ? "授权相册后可一键选同批截图" : "暂无同批截图")
-                    .font(.yayuan(16)).foregroundStyle(Color.softInk)
+                    .font(.yayuan(17)).foregroundStyle(Color.softInk)
                 Text(batch.auth == .denied || batch.auth == .restricted
                      ? "也可以用下面手动选择截图" : "截几张再回来 或用下面手动选择")
-                    .font(.yayuan(11)).foregroundStyle(Color.subGray)
+                    .font(.yayuan(13)).foregroundStyle(Color.subGray)
                     .padding(.top, -8)
                 if batch.auth == .denied || batch.auth == .restricted {
                     Button {
@@ -912,8 +1010,8 @@ struct ContentView: View {
                             UIApplication.shared.open(url)
                         }
                     } label: {
-                        Text("去设置授权").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                            .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                        Text("去设置授权").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).insetControl(radius: 22, prominent: true)
                     }
                     .buttonStyle(PressableStyle())
                 }
@@ -921,7 +1019,7 @@ struct ContentView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
+        .contentCard()
     }
 
     private var listCard: some View {
@@ -930,7 +1028,7 @@ struct ContentView: View {
                 sub: "从相册按顺序选 最多 20 张") {
                 PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
                     Text("选择").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
-                        .padding(.horizontal, 16).frame(height: 32).glassCard(radius: 16)
+                        .padding(.horizontal, 16).frame(height: 32).insetControl(radius: 16, prominent: true)
                         .frame(minHeight: 44).contentShape(Capsule())
                 }
                 .disabled(busy)
@@ -948,18 +1046,18 @@ struct ContentView: View {
                 sub: "尺寸一致 原图 PNG") {
                 Button { showTip = true } label: {
                     Text("提示").font(.yayuan(13)).foregroundStyle(Color.accentBlue)
-                        .padding(.horizontal, 16).frame(height: 32).glassCard(radius: 16)
+                        .padding(.horizontal, 16).frame(height: 32).insetControl(radius: 16, prominent: true)
                         .frame(minHeight: 44).contentShape(Capsule())
                 }
                 .buttonStyle(PressableStyle())
             }
         }
         .padding(.horizontal, 16)
-        .glassCard()
+        .contentCard()
     }
 
     private var divider: some View {
-        Rectangle().fill(Color(red: 0.85, green: 0.85, blue: 0.88).opacity(0.6))
+        Rectangle().fill(Color(red: 0.55, green: 0.62, blue: 0.72).opacity(0.22))
             .frame(height: 0.7).padding(.leading, 48)
     }
 
@@ -970,10 +1068,10 @@ struct ContentView: View {
                 .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(iconBlue ? Color.accentBlue : Color.ink)
                 .frame(width: 36, height: 36)
-                .glassCard(radius: 9)
+                .modifier(IconTile(blue: iconBlue))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.yayuan(16)).foregroundStyle(Color.softInk)
-                Text(sub).font(.yayuan(11)).foregroundStyle(Color.subGray)
+                Text(title).font(.yayuan(17)).foregroundStyle(Color.softInk)
+                Text(sub).font(.yayuan(13)).foregroundStyle(Color.subGray)
             }
             Spacer(minLength: 8)
             trailing()
@@ -986,11 +1084,11 @@ struct ContentView: View {
         PhotosPicker(selection: $items, maxSelectionCount: 20, matching: .images) {
             HStack(spacing: 8) {
                 Image(systemName: "photo").font(.system(size: 15, weight: .light))
-                Text("手动选择截图").font(.yayuan(14))
+                Text("手动选择截图").font(.yayuan(15))
             }
             .foregroundStyle(Color.accentBlue)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .glassCard(radius: 22)
+            .glassButton(radius: 22, prominent: true)
         }
         .buttonStyle(PressableStyle())
         .disabled(busy)
@@ -1017,7 +1115,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     if let cg = r.cgImage {
                         Text("\(cg.width) × \(cg.height) \(shotCount) 张 \(byteText)")
-                            .font(.yayuan(11)).foregroundStyle(Color.subGray)
+                            .font(.yayuan(13)).foregroundStyle(Color.subGray)
                     }
                     Spacer()
                     Button { showDetail.toggle() } label: {
@@ -1027,26 +1125,26 @@ struct ContentView: View {
                     .buttonStyle(PressableStyle())
                 }
                 if showDetail && !seamDetail.isEmpty {
-                    Text("接缝位移 \(seamDetail)").font(.yayuan(11))
+                    Text("接缝位移 \(seamDetail)").font(.yayuan(13))
                         .foregroundStyle(Color.subGray)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let url = resultURL {
                     HStack(spacing: 12) {
                         Button { saveToPhotos(url) } label: {
-                            Text("保存到相册").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                                .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                            Text("保存到相册").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                                .frame(maxWidth: .infinity, minHeight: 44).insetControl(radius: 22, prominent: true)
                         }.buttonStyle(PressableStyle())
                         ShareLink(item: url) {
-                            Text("分享 \(outputFormat)").font(.yayuan(14)).foregroundStyle(Color.accentBlue)
-                                .frame(maxWidth: .infinity, minHeight: 44).glassCard(radius: 22)
+                            Text("分享 \(outputFormat)").font(.yayuan(15)).foregroundStyle(Color.accentBlue)
+                                .frame(maxWidth: .infinity, minHeight: 44).insetControl(radius: 22)
                         }.buttonStyle(PressableStyle())
                     }
                 }
             }
         }
         .padding(16)
-        .glassCard()
+        .contentCard()
     }
 
     private var byteText: String {
@@ -1063,15 +1161,15 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .glassCard()
+        .contentCard()
     }
 
     private func tipRow(_ n: String, _ text: String) -> some View {
         HStack(spacing: 8) {
-            Text(n).font(.yayuan(9)).foregroundStyle(Color.accentBlue)
+            Text(n).font(.yayuan(10)).foregroundStyle(Color.accentBlue)
                 .frame(width: 16, height: 16)
                 .background(Circle().fill(Color(red: 0.89, green: 0.94, blue: 1.0).opacity(0.75)))
-            Text(text).font(.yayuan(12)).foregroundStyle(Color.softInk)
+            Text(text).font(.yayuan(13)).foregroundStyle(Color.softInk)
             Spacer(minLength: 0)
         }
         .frame(minHeight: 16)
@@ -1086,8 +1184,8 @@ struct ContentView: View {
             } else {
                 ProgressView().controlSize(.large).tint(Color.accentBlue)
             }
-            Text("正在拼接").font(.yayuan(16)).foregroundStyle(Color.softInk)
-            Text(busyStage).font(.yayuan(11)).foregroundStyle(Color.subGray)
+            Text("正在拼接").font(.yayuan(17)).foregroundStyle(Color.softInk)
+            Text(busyStage).font(.yayuan(13)).foregroundStyle(Color.subGray)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.black.opacity(0.08)).frame(height: 3)
@@ -1099,7 +1197,7 @@ struct ContentView: View {
             .animation(.easeOut(duration: 0.25), value: busyProgress)
         }
         .padding(.horizontal, 44).padding(.vertical, 32)
-        .glassCard(radius: 24)
+        .floatingGlass(radius: 24)
     }
 
     // MARK: Pipeline
