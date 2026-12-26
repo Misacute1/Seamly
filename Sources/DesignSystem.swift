@@ -8,20 +8,27 @@ enum StitchStyle {
 }
 
 struct StitchCard: ViewModifier {
-    var radius: CGFloat = 24
+    var radius: CGFloat = 21
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(reduceTransparency ? Color(uiColor: .secondarySystemGroupedBackground) : Color.white.opacity(0.78))
+                let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                if reduceTransparency {
+                    shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+                } else {
+                    Color.clear.glassEffect(.regular, in: shape)
+                }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(reduceTransparency ? 0.9 : 0.82), lineWidth: 1)
+                    .strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.92), .white.opacity(0.26), .white.opacity(0.7)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
             }
-            .shadow(color: Color.black.opacity(0.045), radius: 18, x: 0, y: 8)
+            .shadow(color: Color.black.opacity(0.035), radius: 13, x: 0, y: 5)
     }
 }
 

@@ -82,7 +82,7 @@ final class ScreenshotBatchStore: ObservableObject {
         return images
     }
 
-    private static func originalImage(for asset: PHAsset) async throws -> CGImage {
+    static func originalImage(for asset: PHAsset) async throws -> CGImage {
         try await withCheckedThrowingContinuation { continuation in
             let options = PHImageRequestOptions()
             options.deliveryMode = .highQualityFormat

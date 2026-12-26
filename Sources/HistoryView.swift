@@ -53,7 +53,9 @@ struct HistoryView: View {
             }
         }
         .onAppear { records = StitchHistory.load() }
-        .sheet(item: $selected) { record in HistoryPreview(record: record) }
+        .fullScreenCover(item: $selected) { record in
+            ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path), title: "拼接长图")
+        }
         .confirmationDialog("清空所有拼接记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空记录", role: .destructive) {
                 for record in records { try? StitchHistory.delete(record) }
@@ -66,25 +68,5 @@ struct HistoryView: View {
     private func delete(at offsets: IndexSet) {
         for index in offsets { try? StitchHistory.delete(records[index]) }
         records = StitchHistory.load()
-    }
-}
-
-private struct HistoryPreview: View {
-    let record: StitchedRecord
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                StitchBackdrop()
-                if let image = UIImage(contentsOfFile: record.url.path) {
-                    ScrollView([.vertical, .horizontal]) {
-                        Image(uiImage: image).resizable().scaledToFit().padding(16)
-                    }
-                }
-            }
-            .navigationTitle("长图预览")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
-        }
     }
 }
