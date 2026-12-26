@@ -4,7 +4,7 @@ enum StitchStyle {
     static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
     static let ink = Color(red: 0.10, green: 0.12, blue: 0.16)
     static let secondaryInk = Color(red: 0.42, green: 0.46, blue: 0.52)
-    static let canvas = Color(red: 0.965, green: 0.975, blue: 0.99)
+    static let canvas = Color.white
 }
 
 struct StitchCard: ViewModifier {
@@ -22,7 +22,7 @@ struct StitchCard: ViewModifier {
                 content
                     .glassEffect(.clear, in: shape)
                     .overlay(shape.strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.3), .white.opacity(0.72)],
+                        LinearGradient(colors: [.white, .black.opacity(0.055), .white.opacity(0.82)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
             }
         }
@@ -38,9 +38,6 @@ struct StitchBackdrop: View {
     var body: some View {
         ZStack {
             StitchStyle.canvas
-            Circle().fill(StitchStyle.blue.opacity(0.09)).frame(width: 330).blur(radius: 80).offset(x: 150, y: -390)
-            Circle().fill(Color.cyan.opacity(0.08)).frame(width: 260).blur(radius: 70).offset(x: -150, y: -80)
-            Circle().fill(Color.purple.opacity(0.055)).frame(width: 280).blur(radius: 80).offset(x: 150, y: 450)
         }
         .ignoresSafeArea()
     }

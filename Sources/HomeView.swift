@@ -75,7 +75,7 @@ struct HomeView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(StitchStyle.ink)
                     .frame(width: 42, height: 42)
-                    .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.08)).interactive(), in: .circle)
+                    .glassEffect(.clear.interactive(), in: .circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("拼接历史")
@@ -93,7 +93,7 @@ struct HomeView: View {
                         Label("重新识别", systemImage: "arrow.clockwise")
                             .font(.system(size: 13, weight: .semibold))
                             .padding(.horizontal, 12).frame(minHeight: 38)
-                            .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.08)).interactive(), in: .capsule)
+                            .glassEffect(.clear.interactive(), in: .capsule)
                     }
                 }
                 .buttonStyle(.plain)
@@ -150,7 +150,7 @@ struct HomeView: View {
                             .font(.system(size: 14, weight: .semibold))
                             .padding(.horizontal, 20)
                             .frame(minHeight: 44)
-                            .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.11)).interactive(), in: .capsule)
+                            .glassEffect(.clear.interactive(), in: .capsule)
                         }
                         .buttonStyle(.plain)
                         .disabled(isWorking)
@@ -202,7 +202,7 @@ struct HomeView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(StitchStyle.blue)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.07)).interactive(), in: .rect(cornerRadius: 15))
+                        .glassEffect(.clear.interactive(), in: .rect(cornerRadius: 15))
                 }
                 .buttonStyle(.plain)
                 .disabled(isWorking)
@@ -210,7 +210,7 @@ struct HomeView: View {
                     Button { Task { await stitchManualSelection() } } label: {
                         Text("拼接所选截图").font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(StitchStyle.ink).frame(maxWidth: .infinity, minHeight: 44)
-                            .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.1)).interactive(), in: .capsule)
+                            .glassEffect(.clear.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking)
@@ -286,7 +286,7 @@ struct HomeView: View {
                         Button { Task { await saveToPhotos(resultURL) } } label: {
                             Label("保存到照片", systemImage: "square.and.arrow.down")
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                                .glassEffect(.clear.tint(StitchStyle.blue.opacity(0.1)).interactive(), in: .capsule)
+                                .glassEffect(.clear.interactive(), in: .capsule)
                         }
                         .buttonStyle(.plain)
                     }
