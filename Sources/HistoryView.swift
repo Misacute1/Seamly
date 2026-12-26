@@ -54,7 +54,7 @@ struct HistoryView: View {
         }
         .onAppear { records = StitchHistory.load() }
         .fullScreenCover(item: $selected) { record in
-            ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path), title: "拼接长图")
+            ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path), title: "拼接长图", onClose: { selected = nil })
         }
         .confirmationDialog("清空所有拼接记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空记录", role: .destructive) {

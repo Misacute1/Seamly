@@ -14,11 +14,12 @@ struct StitchPreviewRoute: Identifiable {
 struct ScreenshotPreviewView: View {
     let asset: PHAsset
     let title: String
+    let onClose: () -> Void
     @State private var image: UIImage?
     @State private var failed = false
 
     var body: some View {
-        ZoomablePhotoPreview(image: image, title: title, failed: failed)
+        ZoomablePhotoPreview(image: image, title: title, failed: failed, onClose: onClose)
             .task {
                 do {
                     image = UIImage(cgImage: try await ScreenshotBatchStore.originalImage(for: asset))
@@ -31,6 +32,7 @@ struct ZoomablePhotoPreview: View {
     let image: UIImage?
     let title: String
     var failed = false
+    var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var zoom: CGFloat = 1
@@ -76,20 +78,26 @@ struct ZoomablePhotoPreview: View {
                     HStack {
                         Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                         Spacer()
-                        Button { dismiss() } label: {
+                        Button {
+                            if let onClose { onClose() } else { dismiss() }
+                        } label: {
                             Group {
                                 if reduceTransparency {
                                     Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
                                         .foregroundStyle(.white).frame(width: 42, height: 42)
                                         .background(.white.opacity(0.18), in: Circle())
+                                        .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
                                 } else {
                                     Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
                                         .foregroundStyle(.white).frame(width: 42, height: 42)
-                                        .glassEffect(.clear.interactive(), in: .circle)
+                                        .background(.black.opacity(0.28), in: Circle())
+                                        .overlay(Circle().strokeBorder(.white.opacity(0.42), lineWidth: 1))
                                 }
                             }
                         }
                         .buttonStyle(.plain)
+                        .contentShape(Circle())
+                        .zIndex(2)
                         .tint(.white)
                         .accessibilityLabel("关闭预览")
                     }

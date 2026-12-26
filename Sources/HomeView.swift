@@ -49,9 +49,9 @@ struct HomeView: View {
             .fullScreenCover(item: $previewRoute) { route in
                 switch route.content {
                 case .screenshot(let asset, let index, let total):
-                    ScreenshotPreviewView(asset: asset, title: "截图 \(index + 1) / \(total)")
+                    ScreenshotPreviewView(asset: asset, title: "截图 \(index + 1) / \(total)", onClose: { previewRoute = nil })
                 case .stitched(let image):
-                    ZoomablePhotoPreview(image: image, title: "拼接结果")
+                    ZoomablePhotoPreview(image: image, title: "拼接结果", onClose: { previewRoute = nil })
                 }
             }
         }
