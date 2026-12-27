@@ -49,14 +49,16 @@ struct ScreenshotPreviewView: View {
                 .onChange(of: index) { _, _ in zoomed = false }
                 .ignoresSafeArea()
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.all)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
                         LiquidPreviewCapsule {
                             Text("截图 \(index + 1) / \(assets.count)")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                                .foregroundStyle(.black.opacity(0.88))
+                                .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
                         Spacer()
                         LiquidPreviewCloseButton(action: onClose)
@@ -65,14 +67,14 @@ struct ScreenshotPreviewView: View {
                     // Sit below the Dynamic Island / status-bar band so the
                     // floating chrome never covers the screenshot's own
                     // time or battery glyphs.
-                    .padding(.top, max(proxy.safeAreaInsets.top, 54) + 12)
+                    .padding(.top, proxy.safeAreaInsets.top + 4)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .overlay(alignment: .bottom) {
                 if chromeVisible && assets.count > 1 {
                     LiquidPreviewDots(count: assets.count, index: index)
-                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 20) + 16)
+                        .padding(.bottom, proxy.safeAreaInsets.bottom + 10)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -100,7 +102,7 @@ private struct ScreenshotPage: View {
         ZStack {
             Color.black
             if let displayed = image ?? thumbnail {
-                PhotoScrollView(image: displayed, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
+                PhotoScrollView(image: displayed, fitWholeScreen: true, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
             } else if failed {
                 ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
                     .foregroundStyle(.white)
@@ -143,14 +145,16 @@ struct ZoomablePhotoPreview: View {
                     ProgressView().tint(.white).controlSize(.large)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.all)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
                         LiquidPreviewCapsule {
                             Text(title)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                                .foregroundStyle(.black.opacity(0.88))
+                                .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
                         Spacer()
                         LiquidPreviewCloseButton {
@@ -158,7 +162,7 @@ struct ZoomablePhotoPreview: View {
                         }
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, max(proxy.safeAreaInsets.top, 54) + 12)
+                    .padding(.top, proxy.safeAreaInsets.top + 4)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
@@ -185,14 +189,14 @@ private struct LiquidPreviewCapsule<Content: View>: View {
         content
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .glassEffect(.regular.tint(.black.opacity(0.22)).interactive(), in: Capsule())
+            .glassEffect(.clear.interactive(), in: Capsule())
             .overlay {
                 Capsule().strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.18), .white.opacity(0.45)],
+                    LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+
     }
 }
 
@@ -203,17 +207,17 @@ private struct LiquidPreviewCloseButton: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                .foregroundStyle(.black.opacity(0.88))
+                .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                 .frame(width: 48, height: 48)
-                .glassEffect(.regular.tint(.black.opacity(0.22)).interactive(), in: Circle())
+                .glassEffect(.clear.interactive(), in: Circle())
                 .overlay {
                     Circle().strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.2), .white.opacity(0.5)],
+                        LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1)
                 }
-                .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -229,27 +233,28 @@ private struct LiquidPreviewDots: View {
         HStack(spacing: 7) {
             ForEach(0..<count, id: \.self) { page in
                 Capsule()
-                    .fill(.white.opacity(page == index ? 0.95 : 0.38))
+                    .fill(.black.opacity(page == index ? 0.88 : 0.32))
                     .frame(width: page == index ? 18 : 7, height: 7)
-                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                    .shadow(color: .white.opacity(0.5), radius: 1, y: 1)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .glassEffect(.regular.tint(.black.opacity(0.22)), in: Capsule())
+        .glassEffect(.clear, in: Capsule())
         .overlay {
             Capsule().strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.8), .white.opacity(0.15), .white.opacity(0.4)],
+                LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
                                startPoint: .topLeading, endPoint: .bottomTrailing),
                 lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+
         .animation(.easeInOut(duration: 0.2), value: index)
         .accessibilityLabel("第 \(index + 1) 张，共 \(count) 张")
     }
 }
 
 private final class PhotoViewport: UIScrollView {
+    var fitWholeScreen = false
     let photo = UIImageView()
     var displayedImage: UIImage?
     private var fittedBounds: CGSize = .zero
@@ -284,8 +289,15 @@ private final class PhotoViewport: UIScrollView {
         fittedBounds = bounds.size
         setZoomScale(1, animated: false)
         contentInset = .zero
-        let height = bounds.width * image.size.height / image.size.width
-        photo.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        if fitWholeScreen {
+            // Whole screenshot visible, edge to edge on the limiting axis:
+            // no width-fill crop, no offset black bands inside the app.
+            let scale = min(bounds.width / image.size.width, bounds.height / image.size.height)
+            photo.frame = CGRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
+        } else {
+            let height = bounds.width * image.size.height / image.size.width
+            photo.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        }
         contentSize = photo.frame.size
         centerPhoto()
         contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
@@ -308,6 +320,7 @@ private final class PhotoViewport: UIScrollView {
 
 private struct PhotoScrollView: UIViewRepresentable {
     let image: UIImage
+    var fitWholeScreen = false
     var onZoomChanged: ((Bool) -> Void)? = nil
     var onSingleTap: (() -> Void)? = nil
 
@@ -316,6 +329,7 @@ private struct PhotoScrollView: UIViewRepresentable {
     func makeUIView(context: Context) -> PhotoViewport {
         let view = PhotoViewport(frame: .zero)
         view.delegate = context.coordinator
+        view.fitWholeScreen = fitWholeScreen
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         view.addGestureRecognizer(doubleTap)
@@ -332,6 +346,10 @@ private struct PhotoScrollView: UIViewRepresentable {
     func updateUIView(_ uiView: PhotoViewport, context: Context) {
         context.coordinator.onZoomChanged = onZoomChanged
         context.coordinator.onSingleTap = onSingleTap
+        if uiView.fitWholeScreen != fitWholeScreen {
+            uiView.fitWholeScreen = fitWholeScreen
+            uiView.displayedImage = nil
+        }
         uiView.setImage(image)
     }
 

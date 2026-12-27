@@ -308,15 +308,28 @@ struct HomeView: View {
                 Spacer()
                 Text(resultSize).font(.caption).foregroundStyle(.secondary)
             }
-            Button { previewRoute = StitchPreviewRoute(content: .stitched(image)) } label: {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 160)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .contentShape(Rectangle())
+            ZStack(alignment: .topTrailing) {
+                ScrollView(.vertical) {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity)
+                }
+                .frame(height: 540)
+                .background(Color.black.opacity(0.03))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                Button { previewRoute = StitchPreviewRoute(content: .stitched(image)) } label: {
+                    Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(StitchStyle.ink)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .glassEffect(.clear.interactive(), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(10)
+                .accessibilityLabel("全屏预览拼接长图")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("全屏预览拼接长图")
             if !seamDetail.isEmpty {
                 Button(showSeamDetail ? "收起接缝" : "接缝") { showSeamDetail.toggle() }
                     .font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
@@ -352,17 +365,41 @@ struct HomeView: View {
             .padding(.horizontal, 28).padding(.vertical, 24)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
+        .allowsHitTesting(false)
     }
 
-    private func stitchRecentBatch() async {
-        guard !isWorking else { return }
+    private func startRecentBatch() {
+        // Synchronous feedback first: a tap must never look dead, even if
+        // Photos later hangs or fails.
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if isWorking {
+            alertTitle = "正在处理"
+            alertText = stage.isEmpty ? "正在合成，请稍等。" : stage
+            return
+        }
+        guard batch.assets.count >= 2 else {
+            alertTitle = "还没有可合成的截图"
+            alertText = "最近一批少于 2 张，请刷新识别或手动选图。"
+            return
+        }
+        let snapshot = batch.assets
         lastAction = .batch
         isWorking = true
         progress = 0.05
         stage = "读取最近截图…"
+        Task { await stitchRecentBatch(snapshot: snapshot) }
+    }
+
+    private func stitchRecentBatch(snapshot: [PHAsset]? = nil) async {
+        if !isWorking {
+            lastAction = .batch
+            isWorking = true
+            progress = 0.05
+            stage = "读取最近截图…"
+        }
         defer { isWorking = false }
         do {
-            let images = try await batch.originalImages { done, total in
+            let images = try await batch.originalImages(from: snapshot ?? batch.assets) { done, total in
                 Task { @MainActor in
                     progress = 0.05 + 0.45 * Double(done) / Double(max(total, 1))
                     stage = "读取第 \(done) / \(total) 张…"
@@ -457,6 +494,7 @@ private struct GlassActionLabel: View {
         .foregroundStyle(StitchStyle.ink)
         .frame(maxWidth: .infinity, minHeight: 50)
         .glassEffect(.regular.tint(Color(white: 0.90)).interactive(), in: .capsule)
+        .contentShape(Capsule())
         .overlay(Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1))
     }
 }

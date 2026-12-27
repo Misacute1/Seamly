@@ -95,22 +95,57 @@ final class ScreenshotBatchStore: ObservableObject {
         assets.swapAt(index, target)
     }
 
-    func originalImages(progress: ((Int, Int) -> Void)? = nil) async throws -> [CGImage] {
+    func originalImages(from snapshot: [PHAsset]? = nil, progress: ((Int, Int) -> Void)? = nil) async throws -> [CGImage] {
+        let source = snapshot ?? assets
+        guard source.count >= 2 else { throw StitchInputError.unreadableImage }
         var images: [CGImage] = []
-        for (index, asset) in assets.enumerated() {
+        for (index, asset) in source.enumerated() {
             let image = try await Self.originalImage(for: asset)
             images.append(image)
-            progress?(index + 1, assets.count)
+            progress?(index + 1, source.count)
         }
         return images
     }
 
     static func originalImage(for asset: PHAsset) async throws -> CGImage {
+        do {
+            return try await originalDataImage(for: asset)
+        } catch {
+            // LiveContainer/Photos can leave the data request hanging or
+            // fail it while thumbnails/manual picking still work. Fall back
+            // to a full-size image request instead of silently doing nothing.
+            return try await fallbackImage(for: asset)
+        }
+    }
+
+    private final class ResumeBox {
+        private let lock = NSLock()
+        private var resumed = false
+        func claim() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if resumed { return false }
+            resumed = true; return true
+        }
+    }
+
+    private static func originalDataImage(for asset: PHAsset) async throws -> CGImage {
         try await withCheckedThrowingContinuation { continuation in
+            let box = ResumeBox()
             let options = PHImageRequestOptions()
             options.deliveryMode = .highQualityFormat
             options.isNetworkAccessAllowed = true
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
+            options.isSynchronous = false
+            var requestID: PHImageRequestID = PHInvalidImageRequestID
+            let timeout = DispatchWorkItem {
+                if requestID != PHInvalidImageRequestID {
+                    PHImageManager.default().cancelImageRequest(requestID)
+                }
+                if box.claim() { continuation.resume(throwing: StitchInputError.unreadableImage) }
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 15, execute: timeout)
+            requestID = PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
+                guard box.claim() else { return }
+                timeout.cancel()
                 if let error = info?[PHImageErrorKey] as? Error { continuation.resume(throwing: error); return }
                 if (info?[PHImageCancelledKey] as? Bool) == true {
                     continuation.resume(throwing: CancellationError()); return
@@ -120,6 +155,37 @@ final class ScreenshotBatchStore: ObservableObject {
                     continuation.resume(throwing: StitchInputError.unreadableImage); return
                 }
                 continuation.resume(returning: image)
+            }
+        }
+    }
+
+    private static func fallbackImage(for asset: PHAsset) async throws -> CGImage {
+        try await withCheckedThrowingContinuation { continuation in
+            let box = ResumeBox()
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .highQualityFormat
+            options.resizeMode = .exact
+            options.isNetworkAccessAllowed = true
+            var requestID: PHImageRequestID = PHInvalidImageRequestID
+            let timeout = DispatchWorkItem {
+                if requestID != PHInvalidImageRequestID {
+                    PHImageManager.default().cancelImageRequest(requestID)
+                }
+                if box.claim() { continuation.resume(throwing: StitchInputError.unreadableImage) }
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 15, execute: timeout)
+            let target = CGSize(width: asset.pixelWidth, height: asset.pixelHeight)
+            requestID = PHImageManager.default().requestImage(for: asset, targetSize: target,
+                                                              contentMode: .aspectFit, options: options) { image, info in
+                // Ignore degraded previews; wait for the final image/timeout.
+                if (info?[PHImageResultIsDegradedKey] as? Bool) == true { return }
+                guard box.claim() else { return }
+                timeout.cancel()
+                if let error = info?[PHImageErrorKey] as? Error { continuation.resume(throwing: error); return }
+                guard let cgImage = image?.cgImage else {
+                    continuation.resume(throwing: StitchInputError.unreadableImage); return
+                }
+                continuation.resume(returning: cgImage)
             }
         }
     }
