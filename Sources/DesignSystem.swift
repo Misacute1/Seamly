@@ -2,8 +2,8 @@ import SwiftUI
 
 enum StitchStyle {
     static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
-    static let ink = Color(red: 0.10, green: 0.12, blue: 0.16)
-    static let secondaryInk = Color(red: 0.42, green: 0.46, blue: 0.52)
+    static let ink = Color(white: 0.10)
+    static let secondaryInk = Color(white: 0.43)
     static let canvas = Color.white
 }
 
