@@ -27,48 +27,63 @@ struct ScreenshotPreviewView: View {
         _index = State(initialValue: initialIndex)
     }
 
+    @State private var chromeVisible = true
+
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            TabView(selection: $index) {
-                ForEach(assets.indices, id: \.self) { page in
-                    ScreenshotPage(asset: assets[page],
-                                   thumbnail: thumbnails[assets[page].localIdentifier],
-                                   active: page == index) { isZoomed in
-                        if page == index { zoomed = isZoomed }
+        GeometryReader { proxy in
+            ZStack {
+                Color.black.ignoresSafeArea()
+                TabView(selection: $index) {
+                    ForEach(assets.indices, id: \.self) { page in
+                        ScreenshotPage(asset: assets[page],
+                                       thumbnail: thumbnails[assets[page].localIdentifier],
+                                       active: page == index,
+                                       onSingleTap: toggleChrome) { isZoomed in
+                            if page == index { zoomed = isZoomed }
+                        }
+                        .tag(page)
                     }
-                    .tag(page)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .scrollDisabled(zoomed)
+                .onChange(of: index) { _, _ in zoomed = false }
+                .ignoresSafeArea()
+            }
+            .overlay(alignment: .top) {
+                if chromeVisible {
+                    HStack(alignment: .center) {
+                        LiquidPreviewCapsule {
+                            Text("截图 \(index + 1) / \(assets.count)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        }
+                        Spacer()
+                        LiquidPreviewCloseButton(action: onClose)
+                    }
+                    .padding(.horizontal, 18)
+                    // Sit below the Dynamic Island / status-bar band so the
+                    // floating chrome never covers the screenshot's own
+                    // time or battery glyphs.
+                    .padding(.top, max(proxy.safeAreaInsets.top, 54) + 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .scrollDisabled(zoomed)
-            .onChange(of: index) { _, _ in zoomed = false }
-            .ignoresSafeArea(edges: .bottom)
-        }
-        .overlay(alignment: .top) {
-            HStack {
-                Text("截图 \(index + 1) / \(assets.count)")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.black.opacity(0.55), in: Capsule())
-                Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.65), in: Circle())
-                        .contentShape(Circle())
+            .overlay(alignment: .bottom) {
+                if chromeVisible && assets.count > 1 {
+                    LiquidPreviewDots(count: assets.count, index: index)
+                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 20) + 16)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("关闭预览")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
         }
         .statusBarHidden(true)
+        .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
+    }
+
+    private func toggleChrome() {
+        withAnimation(.easeInOut(duration: 0.22)) { chromeVisible.toggle() }
     }
 }
 
@@ -76,6 +91,7 @@ private struct ScreenshotPage: View {
     let asset: PHAsset
     let thumbnail: UIImage?
     let active: Bool
+    var onSingleTap: (() -> Void)? = nil
     let onZoomChanged: (Bool) -> Void
     @State private var image: UIImage?
     @State private var failed = false
@@ -84,7 +100,7 @@ private struct ScreenshotPage: View {
         ZStack {
             Color.black
             if let displayed = image ?? thumbnail {
-                PhotoScrollView(image: displayed, onZoomChanged: onZoomChanged)
+                PhotoScrollView(image: displayed, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
             } else if failed {
                 ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
                     .foregroundStyle(.white)
@@ -111,46 +127,125 @@ struct ZoomablePhotoPreview: View {
     var failed = false
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @State private var chromeVisible = true
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if let image {
-                PhotoScrollView(image: image)
-                    .ignoresSafeArea()
-            } else if failed {
-                ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
-                    .foregroundStyle(.white)
-            } else {
-                ProgressView().tint(.white).controlSize(.large)
-            }
-        }
-        .overlay(alignment: .top) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.black.opacity(0.55), in: Capsule())
-                Spacer()
-                Button {
-                    if let onClose { onClose() } else { dismiss() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
+        GeometryReader { proxy in
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let image {
+                    PhotoScrollView(image: image, onSingleTap: toggleChrome)
+                        .ignoresSafeArea()
+                } else if failed {
+                    ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
                         .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.65), in: Circle())
-                        .contentShape(Circle())
+                } else {
+                    ProgressView().tint(.white).controlSize(.large)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("关闭预览")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .overlay(alignment: .top) {
+                if chromeVisible {
+                    HStack(alignment: .center) {
+                        LiquidPreviewCapsule {
+                            Text(title)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        }
+                        Spacer()
+                        LiquidPreviewCloseButton {
+                            if let onClose { onClose() } else { dismiss() }
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, max(proxy.safeAreaInsets.top, 54) + 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
         }
         .statusBarHidden(true)
+        .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
+    }
+
+    private func toggleChrome() {
+        withAnimation(.easeInOut(duration: 0.22)) { chromeVisible.toggle() }
+    }
+}
+
+// MARK: - Immersive liquid-glass preview chrome
+
+/// Liquid-glass capsule for the screenshot order / title card. A light dark
+/// tint keeps white text readable over pale screenshots while the regular
+/// glass material, bright rim and soft shadow give it real presence.
+private struct LiquidPreviewCapsule<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular.tint(.black.opacity(0.22)).interactive(), in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.18), .white.opacity(0.45)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+    }
+}
+
+private struct LiquidPreviewCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                .frame(width: 48, height: 48)
+                .glassEffect(.regular.tint(.black.opacity(0.22)).interactive(), in: Circle())
+                .overlay {
+                    Circle().strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.2), .white.opacity(0.5)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("关闭预览")
+    }
+}
+
+private struct LiquidPreviewDots: View {
+    let count: Int
+    let index: Int
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(0..<count, id: \.self) { page in
+                Capsule()
+                    .fill(.white.opacity(page == index ? 0.95 : 0.38))
+                    .frame(width: page == index ? 18 : 7, height: 7)
+                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .glassEffect(.regular.tint(.black.opacity(0.22)), in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.8), .white.opacity(0.15), .white.opacity(0.4)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+        .animation(.easeInOut(duration: 0.2), value: index)
+        .accessibilityLabel("第 \(index + 1) 张，共 \(count) 张")
     }
 }
 
@@ -214,27 +309,43 @@ private final class PhotoViewport: UIScrollView {
 private struct PhotoScrollView: UIViewRepresentable {
     let image: UIImage
     var onZoomChanged: ((Bool) -> Void)? = nil
+    var onSingleTap: (() -> Void)? = nil
 
-    func makeCoordinator() -> Coordinator { Coordinator(onZoomChanged: onZoomChanged) }
+    func makeCoordinator() -> Coordinator { Coordinator(onZoomChanged: onZoomChanged, onSingleTap: onSingleTap) }
 
     func makeUIView(context: Context) -> PhotoViewport {
         let view = PhotoViewport(frame: .zero)
         view.delegate = context.coordinator
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
-        tap.numberOfTapsRequired = 2
-        view.addGestureRecognizer(tap)
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(doubleTap)
+        // Single tap toggles the immersive chrome; it must wait for the
+        // double-tap zoom to fail so the two gestures never fight.
+        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.singleTap(_:)))
+        singleTap.numberOfTapsRequired = 1
+        singleTap.require(toFail: doubleTap)
+        view.addGestureRecognizer(singleTap)
         view.setImage(image)
         return view
     }
 
     func updateUIView(_ uiView: PhotoViewport, context: Context) {
         context.coordinator.onZoomChanged = onZoomChanged
+        context.coordinator.onSingleTap = onSingleTap
         uiView.setImage(image)
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
         var onZoomChanged: ((Bool) -> Void)?
-        init(onZoomChanged: ((Bool) -> Void)?) { self.onZoomChanged = onZoomChanged }
+        var onSingleTap: (() -> Void)?
+        init(onZoomChanged: ((Bool) -> Void)?, onSingleTap: (() -> Void)?) {
+            self.onZoomChanged = onZoomChanged
+            self.onSingleTap = onSingleTap
+        }
+
+        @objc func singleTap(_ gesture: UITapGestureRecognizer) {
+            onSingleTap?()
+        }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             (scrollView as? PhotoViewport)?.photo
