@@ -108,6 +108,25 @@ enum StitchEngine {
     private static func estimateShift(_ a: Signature, _ b: Signature) -> Int? {
         let height = a.height
         let bars = fixedBars(a, b)
+        if let shift = attemptShift(a, b, bars: bars) { return shift }
+        // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
+        // identical-row detection: content scrolling behind the blur makes
+        // the header look like content, so blurred overlay rows pollute the
+        // scoring band and a true match on a dark repeated-row list scores
+        // above the reliability threshold. Retry once with a minimum
+        // chrome exclusion (top ~16%, bottom ~12.5% of height); the same
+        // reliability bar applies, so wrong order / no overlap still fail.
+        let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
+                        bottom: max(bars.bottom, Int(Double(height) * 0.125)))
+        if expanded.top != bars.top || expanded.bottom != bars.bottom {
+            return attemptShift(a, b, bars: expanded)
+        }
+        return nil
+    }
+
+    private static func attemptShift(_ a: Signature, _ b: Signature,
+                                     bars: (top: Int, bottom: Int)) -> Int? {
+        let height = a.height
         let minBand = max(64, height / 28)
         // The visible content overlap must leave a usable band between the
         // fixed header of the second shot and the fixed footer of the first.
