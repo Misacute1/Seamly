@@ -2,10 +2,25 @@ import SwiftUI
 
 @main
 struct StitchCapApp: App {
+    @State private var autoMode = false
+
     var body: some Scene {
         WindowGroup {
-            HomeView()
-                .preferredColorScheme(.light)
+            Group {
+                if autoMode {
+                    AutoStitchView { autoMode = false }
+                } else {
+                    HomeView()
+                }
+            }
+            .preferredColorScheme(.light)
+            .onOpenURL { url in
+                // stitchcap://auto-stitch — also reached inside
+                // LiveContainer via livecontainer-launch open-url passthrough.
+                if url.scheme == "stitchcap", url.host == "auto-stitch" {
+                    autoMode = true
+                }
+            }
         }
     }
 }

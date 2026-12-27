@@ -9,14 +9,19 @@
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>2.0.3</string>
-	<key>CFBundleVersion</key><string>32</string>
+	<key>CFBundleShortVersionString</key><string>2.0.4</string>
+	<key>CFBundleVersion</key><string>33</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UILaunchScreen</key><dict/>
 	<key>NSPhotoLibraryUsageDescription</key><string>读取最近截图 自动找出同一批并合成长图 仅在本机处理</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>保存拼好的长图到相册</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>com.nai.stitchcap</string>
+		<key>CFBundleURLSchemes</key><array><string>stitchcap</string></array>
+	</dict></array>
 	<key>UIAppFonts</key><array><string>langman-yayuan-serif.ttf</string></array>
 </dict>
 </plist>
