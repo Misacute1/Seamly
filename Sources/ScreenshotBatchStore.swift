@@ -83,11 +83,24 @@ final class ScreenshotBatchStore: ObservableObject {
         }
     }
 
-    func originalImages() async throws -> [CGImage] {
+    func remove(at index: Int) {
+        guard assets.indices.contains(index) else { return }
+        let removed = assets.remove(at: index)
+        thumbnails[removed.localIdentifier] = nil
+    }
+
+    func move(from index: Int, by offset: Int) {
+        let target = index + offset
+        guard assets.indices.contains(index), assets.indices.contains(target) else { return }
+        assets.swapAt(index, target)
+    }
+
+    func originalImages(progress: ((Int, Int) -> Void)? = nil) async throws -> [CGImage] {
         var images: [CGImage] = []
-        for asset in assets {
+        for (index, asset) in assets.enumerated() {
             let image = try await Self.originalImage(for: asset)
             images.append(image)
+            progress?(index + 1, assets.count)
         }
         return images
     }

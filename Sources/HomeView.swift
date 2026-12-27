@@ -15,11 +15,15 @@ struct HomeView: View {
     @State private var alertTitle = "拼接遇到问题"
     @State private var previewRoute: StitchPreviewRoute?
     @State private var showSettings = false
+    @State private var progress = 0.0
+    @State private var seamDetail = ""
+    @State private var showSeamDetail = false
+    @State private var lastAction: LastAction?
+    @State private var manualSignature = ""
+    private enum LastAction { case batch, manual }
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormat") private var outputType = "PNG"
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
 
     var body: some View {
         NavigationStack {
@@ -27,36 +31,49 @@ struct HomeView: View {
                 StitchBackdrop()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        header.entrance(appeared, delay: 0, reduceMotion: reduceMotion)
-                        batchPanel.entrance(appeared, delay: 0.05, reduceMotion: reduceMotion)
-                        if let resultImage { resultPanel(resultImage).transition(.opacity.combined(with: .offset(y: 8))) }
-                        toolsPanel.entrance(appeared, delay: 0.10, reduceMotion: reduceMotion)
-                        Text("顺序保留重叠  一键合成  原图保存")
-                            .font(.system(size: 11))
+                        header
+                        batchPanel
+                        if let resultImage { resultPanel(resultImage) }
+                        toolsPanel
+                        Text("连续截图时保留几行重叠内容，拼接会更准确。")
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 28)
-                    .animation(reduceMotion ? .easeOut(duration: 0.18) : .spring(response: 0.46, dampingFraction: 0.88), value: resultImage != nil)
                 }
                 .scrollIndicators(.hidden)
                 if isWorking { progressOverlay }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task { appeared = true; await batch.refresh() }
+            .task { await batch.refresh() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await batch.refresh() } }
             }
             .alert(alertTitle, isPresented: Binding(get: { alertText != nil }, set: { if !$0 { alertText = nil } })) {
+                if lastAction != nil && alertTitle == "拼接遇到问题" {
+                    Button("重试") {
+                        alertText = nil
+                        Task { if lastAction == .batch { await stitchRecentBatch() } else { await stitchManualSelection() } }
+                    }
+                }
                 Button("好", role: .cancel) { alertText = nil }
             } message: { Text(alertText ?? "") }
             .sheet(isPresented: $showSettings) { settingsSheet }
+            .onChange(of: manualSelection) { _, items in
+                // build21 behaviour: choosing 2+ screenshots starts stitching.
+                let signature = items.map(\.itemIdentifier).compactMap { $0 }.joined(separator: "|")
+                guard items.count >= 2, !signature.isEmpty, signature != manualSignature, !isWorking else { return }
+                manualSignature = signature
+                Task { await stitchManualSelection() }
+            }
             .fullScreenCover(item: $previewRoute) { route in
                 switch route.content {
-                case .screenshot(let asset, let index, let total):
-                    ScreenshotPreviewView(asset: asset, title: "截图 \(index + 1) / \(total)", onClose: { previewRoute = nil })
+                case .screenshots(let assets, let index, let thumbnails):
+                    ScreenshotPreviewView(assets: assets, initialIndex: index, thumbnails: thumbnails,
+                                          onClose: { previewRoute = nil })
                 case .stitched(let image):
                     ZoomablePhotoPreview(image: image, title: "拼接结果", onClose: { previewRoute = nil })
                 }
@@ -80,18 +97,18 @@ struct HomeView: View {
                         .foregroundStyle(StitchStyle.ink)
                         .frame(width: 44, height: 44)
                         .glassEffect(.regular.interactive(), in: .circle)
-                        .overlay(Circle().strokeBorder(.black.opacity(0.06), lineWidth: 1))
+                        .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("拼接历史")
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("截图拼接")
-                    .font(.system(size: 37, weight: .bold))
+                    .font(.system(size: 36, weight: .bold))
                     .tracking(-1.2)
                     .foregroundStyle(StitchStyle.ink)
-                Text("识别连续截图  合成为一张长图")
-                    .font(.system(size: 11))
+                Text("识别连续截图，合成为一张长图")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
@@ -102,19 +119,19 @@ struct HomeView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text("最近一批").font(.system(size: 25, weight: .semibold))
+                        Text("最近一批").font(.system(size: 20, weight: .semibold))
                         if batch.assets.count >= 2 {
                             Text("\(batch.assets.count) 张")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(StitchStyle.blue)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Color(white: 0.95), in: Capsule())
                         }
                     }
                     if batch.assets.count >= 2 {
-                        Text(batch.dateRange).font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
+                        Text(batch.dateRange).font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("自动从相册识别").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("自动从相册识别").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -138,7 +155,7 @@ struct HomeView: View {
                         ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
                             VStack(spacing: 6) {
                                 Button {
-                                    previewRoute = StitchPreviewRoute(content: .screenshot(asset, index, batch.assets.count))
+                                    previewRoute = StitchPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails))
                                 } label: {
                                     Group {
                                         if let thumbnail = batch.thumbnails[asset.localIdentifier] {
@@ -153,6 +170,11 @@ struct HomeView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("查看第 \(index + 1) 张截图")
+                                .contextMenu {
+                                    if index > 0 { Button("向前移", systemImage: "arrow.left") { batch.move(from: index, by: -1) } }
+                                    if index < batch.assets.count - 1 { Button("向后移", systemImage: "arrow.right") { batch.move(from: index, by: 1) } }
+                                    Button("从这批移除", systemImage: "trash", role: .destructive) { batch.remove(at: index) }
+                                }
                                 Text("\(index + 1)")
                                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                                     .foregroundStyle(.secondary)
@@ -165,14 +187,14 @@ struct HomeView: View {
                 Button { Task { await stitchRecentBatch() } } label: {
                     GlassActionLabel(title: isWorking ? "正在合成长图" : "合成这批截图", icon: "bolt.fill", loading: isWorking)
                 }
-                .buttonStyle(StitchPressStyle())
+                .buttonStyle(.plain)
                 .disabled(isWorking)
             } else if batch.authorization == .denied || batch.authorization == .restricted {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("需要相册权限", systemImage: "photo.badge.exclamationmark")
                         .font(.headline)
-                    Text("允许读取照片后  就能自动找出最近一批截图")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("允许读取照片后，就能自动找出最近一批截图。")
+                        .font(.subheadline).foregroundStyle(.secondary)
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } label: {
@@ -190,24 +212,12 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
                             .font(.system(size: 16, weight: .semibold))
-                        Text("连续截几张屏幕  回来后自动识别")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("连续截几张屏幕，回来后自动识别")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 14)
-            }
-            Divider().opacity(0.55)
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("自动找重叠行").font(.system(size: 16, weight: .semibold))
-                    Text("识别相邻截图的相同区域").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: $alignAutomatically)
-                    .labelsHidden()
-                    .tint(StitchStyle.blue)
-                    .accessibilityLabel("自动找重叠行")
             }
         }
         .padding(18)
@@ -222,7 +232,7 @@ struct HomeView: View {
 
     private var toolsPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("更多工具").font(.system(size: 25, weight: .semibold))
+            Text("更多工具").font(.system(size: 20, weight: .semibold))
             HStack(alignment: .top, spacing: 12) {
                 PhotosPicker(selection: $manualSelection, maxSelectionCount: 20,
                              selectionBehavior: .ordered, matching: .images) {
@@ -236,12 +246,24 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
             }
-            if manualSelection.count >= 2 {
-                Button { Task { await stitchManualSelection() } } label: {
-                    GlassActionLabel(title: "拼接所选截图", icon: "square.stack", loading: isWorking)
+            if manualSelection.count >= 1 {
+                HStack(spacing: 10) {
+                    if manualSelection.count >= 2 {
+                        Button { Task { await stitchManualSelection() } } label: {
+                            GlassActionLabel(title: "拼接所选截图", icon: "square.stack", loading: isWorking)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isWorking)
+                    }
+                    Button {
+                        manualSelection = []
+                        manualSignature = ""
+                    } label: {
+                        GlassActionLabel(title: "清除重选", icon: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
                 }
-                .buttonStyle(.plain)
-                .disabled(isWorking)
             }
         }
     }
@@ -282,9 +304,9 @@ struct HomeView: View {
     private func resultPanel(_ image: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("拼接完成").font(.system(size: 25, weight: .semibold))
+                Text("拼接完成").font(.system(size: 20, weight: .semibold))
                 Spacer()
-                Text(resultSize).font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
+                Text(resultSize).font(.caption).foregroundStyle(.secondary)
             }
             Button { previewRoute = StitchPreviewRoute(content: .stitched(image)) } label: {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -295,6 +317,13 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("全屏预览拼接长图")
+            if !seamDetail.isEmpty {
+                Button(showSeamDetail ? "收起接缝" : "接缝") { showSeamDetail.toggle() }
+                    .font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
+                if showSeamDetail {
+                    Text("接缝位移 \(seamDetail)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if let resultURL {
                 HStack(spacing: 10) {
                     ShareLink(item: resultURL) {
@@ -316,7 +345,7 @@ struct HomeView: View {
         ZStack {
             Color.black.opacity(0.14).ignoresSafeArea()
             VStack(spacing: 14) {
-                ProgressView().controlSize(.large)
+                ProgressView(value: progress).frame(width: 180).tint(StitchStyle.blue)
                 Text(stage).font(.subheadline.weight(.semibold))
                 Text("正在本机处理截图").font(.caption).foregroundStyle(.secondary)
             }
@@ -327,24 +356,34 @@ struct HomeView: View {
 
     private func stitchRecentBatch() async {
         guard !isWorking else { return }
+        lastAction = .batch
         isWorking = true
+        progress = 0.05
         stage = "读取最近截图…"
         defer { isWorking = false }
         do {
-            let images = try await batch.originalImages()
+            let images = try await batch.originalImages { done, total in
+                Task { @MainActor in
+                    progress = 0.05 + 0.45 * Double(done) / Double(max(total, 1))
+                    stage = "读取第 \(done) / \(total) 张…"
+                }
+            }
             try await createStitch(images)
         } catch { showError(error) }
     }
 
     private func stitchManualSelection() async {
         guard !isWorking, manualSelection.count >= 2 else { return }
+        lastAction = .manual
         isWorking = true
+        progress = 0.05
         stage = "读取所选截图…"
         defer { isWorking = false }
         do {
             var images: [CGImage] = []
             for (index, item) in manualSelection.enumerated() {
                 stage = "读取第 \(index + 1) / \(manualSelection.count) 张…"
+                progress = 0.05 + 0.45 * Double(index + 1) / Double(manualSelection.count)
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -358,11 +397,13 @@ struct HomeView: View {
 
     private func createStitch(_ images: [CGImage]) async throws {
         stage = "识别重叠并拼接…"
+        progress = 0.65
         let align = alignAutomatically
         let stitched = try await Task.detached(priority: .userInitiated) {
             try StitchEngine.combine(images, align: align)
         }.value
         stage = "保存长图…"
+        progress = 0.9
         let uiImage = UIImage(cgImage: stitched.image)
         guard let data = outputType == "JPG" ? uiImage.jpegData(compressionQuality: 0.96) : uiImage.pngData() else {
             throw StitchInputError.renderFailed
@@ -371,6 +412,9 @@ struct HomeView: View {
         resultImage = uiImage
         resultURL = url
         resultSize = "\(stitched.image.width) × \(stitched.image.height) · \(images.count) 张"
+        seamDetail = stitched.shifts.map(String.init).joined(separator: " ")
+        showSeamDetail = false
+        progress = 1
         previewRoute = StitchPreviewRoute(content: .stitched(uiImage))
     }
 
@@ -412,7 +456,8 @@ private struct GlassActionLabel: View {
         }
         .foregroundStyle(StitchStyle.ink)
         .frame(maxWidth: .infinity, minHeight: 50)
-        .glassEffect(.clear.interactive(), in: .capsule)
+        .glassEffect(.regular.tint(Color(white: 0.90)).interactive(), in: .capsule)
+        .overlay(Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1))
     }
 }
 
@@ -428,7 +473,7 @@ private struct DashboardTile: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(StitchStyle.ink)
                     .frame(width: 38, height: 38)
-                    .background(Color(white: 0.96), in: Circle())
+                    .glassEffect(.regular, in: .circle)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -436,7 +481,7 @@ private struct DashboardTile: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(StitchStyle.ink)
-                Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -444,26 +489,16 @@ private struct DashboardTile: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             shape.fill(Color.white)
+                .glassEffect(.regular, in: shape)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.black.opacity(0.06), lineWidth: 1)
+                .strokeBorder(.black.opacity(0.10), lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .contentShape(RoundedRectangle(cornerRadius: 22))
         .accessibilityElement(children: .combine)
-    }
-}
-
-
-private extension View {
-    func entrance(_ appeared: Bool, delay: Double, reduceMotion: Bool) -> some View {
-        opacity(appeared ? 1 : 0)
-            .offset(y: appeared || reduceMotion ? 0 : 10)
-            .animation(reduceMotion ? .easeOut(duration: 0.18)
-                                    : .spring(response: 0.46, dampingFraction: 0.88).delay(delay),
-                       value: appeared)
     }
 }

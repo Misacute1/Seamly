@@ -5,11 +5,6 @@ enum StitchStyle {
     static let ink = Color(white: 0.10)
     static let secondaryInk = Color(white: 0.43)
     static let canvas = Color.white
-
-    // Keep the 1.9 system-font look; only centralize the owner's fixed sizes.
-    static func font(_ size: CGFloat) -> Font {
-        .system(size: size)
-    }
 }
 
 struct StitchCard: ViewModifier {
@@ -34,19 +29,5 @@ struct StitchBackdrop: View {
             StitchStyle.canvas
         }
         .ignoresSafeArea()
-    }
-}
-
-/// Press feedback only; it does not change the resting 1.9 appearance.
-struct StitchPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(reduceMotion ? .easeOut(duration: 0.12)
-                                    : .spring(response: 0.28, dampingFraction: 0.72),
-                       value: configuration.isPressed)
     }
 }
