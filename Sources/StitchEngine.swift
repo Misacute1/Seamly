@@ -89,75 +89,201 @@ enum StitchEngine {
         return StitchResult(image: result, shifts: shifts)
     }
 
+    // MARK: - Alignment matching
+    //
+    // The matcher works on a narrow grayscale signature plus an edge map.
+    // Fixed bars (status bar, title/search header, tab bar) are detected from
+    // rows that stay identical between the two screenshots and are excluded
+    // from both sides of the comparison. The score is a capped, edge-weighted
+    // difference, so sparse animated particles and JPEG noise cannot dominate
+    // it, while repeated list rows still have to win by a clear margin over
+    // the next distinct peak before a shift is accepted.
+
+    private struct MatchScore {
+        let value: Double
+        let detailRatio: Double
+        let bandHeight: Int
+    }
+
     private static func estimateShift(_ a: Signature, _ b: Signature) -> Int? {
         let height = a.height
-        let minShift = max(20, Int(Double(height) * 0.03))
-        let maxShift = min(Int(Double(height) * 0.88), height - 80)
+        let bars = fixedBars(a, b)
+        let minBand = max(64, height / 28)
+        // The visible content overlap must leave a usable band between the
+        // fixed header of the second shot and the fixed footer of the first.
+        let maxShift = height - bars.top - bars.bottom - minBand
+        let minShift = max(24, height / 80)
         guard maxShift > minShift else { return nil }
+
+        if let same = score(a, b, shift: 0, bars: bars, rowStep: 2), same.value < 0.8 {
+            return 0
+        }
+
         var coarse: [(score: Double, shift: Int)] = []
+        coarse.reserveCapacity((maxShift - minShift) / 2 + 1)
         for shift in stride(from: minShift, through: maxShift, by: 2) {
-            coarse.append((score(a, b, shift: shift, rowStep: 4), shift))
+            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4) {
+                coarse.append((result.value, shift))
+            }
         }
         coarse.sort { $0.score < $1.score }
-        var candidates: [Int] = []
-        for candidate in coarse where !candidates.contains(where: { abs($0 - candidate.shift) < 22 }) {
-            candidates.append(candidate.shift)
-            if candidates.count == 6 { break }
+
+        let peakSeparation = max(18, height / 110)
+        var seeds: [Int] = []
+        for candidate in coarse where !seeds.contains(where: { abs($0 - candidate.shift) < peakSeparation }) {
+            seeds.append(candidate.shift)
+            if seeds.count == 8 { break }
         }
-        var refined: [(score: Double, shift: Int)] = []
-        for candidate in candidates {
-            for shift in max(minShift, candidate - 4)...min(maxShift, candidate + 4) {
-                refined.append((score(a, b, shift: shift, rowStep: 1), shift))
+
+        var refined: [(score: Double, shift: Int, detailRatio: Double)] = []
+        for seed in seeds {
+            for shift in max(minShift, seed - 3)...min(maxShift, seed + 3) {
+                if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
+                    refined.append((result.value, shift, result.detailRatio))
+                }
             }
         }
         refined.sort { $0.score < $1.score }
         guard let best = refined.first else { return nil }
-        let second = refined.first(where: { abs($0.shift - best.shift) >= 18 })?.score ?? .greatestFiniteMagnitude
-        guard best.score < 1250, second > best.score * 1.08 || second - best.score > 30 else { return nil }
-        return best.shift
+        let second = refined.first(where: { abs($0.shift - best.shift) >= peakSeparation })?.score
+            ?? .greatestFiniteMagnitude
+        let margin = second - best.score
+        let reliable = (best.score < 9.0 && best.detailRatio > 0.012
+                        && (margin > 2.2 || second > best.score * 1.35 + 0.8))
+            || (best.score < 4.5 && best.detailRatio > 0.008 && margin > 1.0)
+        return reliable ? best.shift : nil
+    }
+
+    /// Detects fixed top/bottom bars: rows that are (nearly) identical at the
+    /// same y in both screenshots. Brief differing runs (particles, clocks)
+    /// inside a bar are tolerated; a sustained differing run ends the bar.
+    private static func fixedBars(_ a: Signature, _ b: Signature) -> (top: Int, bottom: Int) {
+        let height = a.height
+        var rowDiff = [Double](repeating: 0, count: height)
+        for y in 0..<height {
+            let row = y * a.width
+            var total = 0
+            for x in 0..<a.width {
+                total += abs(Int(a.gray[row + x]) - Int(b.gray[row + x]))
+            }
+            rowDiff[y] = Double(total) / Double(a.width)
+        }
+        // Smooth over ~21 rows so single particle rows do not break a bar.
+        let window = max(5, (height / 140) | 1)
+        let half = window / 2
+        var smoothed = [Double](repeating: 0, count: height)
+        var running = 0.0
+        for y in 0..<height {
+            running += rowDiff[y]
+            if y - window >= 0 { running -= rowDiff[y - window] }
+            let count = min(y + 1, window)
+            smoothed[y] = running / Double(count)
+        }
+        // Centre the trailing average approximately by shifting the lookup.
+        func diff(at y: Int) -> Double {
+            smoothed[min(height - 1, y + half)]
+        }
+
+        let badLimit = max(24, height / 64)
+        var top = 0
+        var bad = 0
+        for y in 0..<Int(Double(height) * 0.26) {
+            if diff(at: y) < 5.0 {
+                top = y
+                bad = 0
+            } else {
+                bad += 1
+                if bad > badLimit && top > height * 3 / 100 { break }
+            }
+        }
+        var bottom = 0
+        bad = 0
+        for y in stride(from: height - 1, through: Int(Double(height) * 0.82), by: -1) {
+            if diff(at: y) < 5.0 {
+                bottom = height - 1 - y
+                bad = 0
+            } else {
+                bad += 1
+                if bad > badLimit && bottom > height * 2 / 100 { break }
+            }
+        }
+        let margin = max(12, height / 120)
+        return (min(Int(Double(height) * 0.26), top + margin),
+                min(Int(Double(height) * 0.18), bottom + margin))
     }
 
     private struct Signature {
-        let bytes: [UInt8]
+        let gray: [UInt8]
+        let edges: [UInt8]
         let width: Int
         let height: Int
     }
 
     private static func signature(_ image: CGImage) -> Signature? {
-        let sampleWidth = min(84, image.width)
+        let sampleWidth = min(120, image.width)
         let sampleHeight = image.height
-        var pixels = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 4)
-        guard let context = CGContext(data: &pixels, width: sampleWidth, height: sampleHeight,
-                                      bitsPerComponent: 8, bytesPerRow: sampleWidth * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .low
-        context.translateBy(x: 0, y: CGFloat(sampleHeight))
-        context.scaleBy(x: 1, y: -1)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
-        return Signature(bytes: pixels, width: sampleWidth, height: sampleHeight)
-    }
-
-    private static func score(_ a: Signature, _ b: Signature, shift: Int, rowStep: Int) -> Double {
-        let overlap = a.height - shift
-        let top = min(Int(Double(a.height) * 0.12), overlap / 4)
-        let bottom = a.height - shift - min(Int(Double(a.height) * 0.09), overlap / 4)
-        guard bottom > top else { return .greatestFiniteMagnitude }
-        var total = 0.0
-        var count = 0
-        for y in stride(from: top, to: bottom, by: rowStep) {
-            let firstRow = (y + shift) * a.width * 4
-            let secondRow = y * b.width * 4
-            for x in 0..<a.width {
-                let ai = firstRow + x * 4
-                let bi = secondRow + x * 4
-                for channel in 0..<3 {
-                    let delta = Int(a.bytes[ai + channel]) - Int(b.bytes[bi + channel])
-                    total += Double(delta * delta)
-                    count += 1
-                }
+        var gray = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
+        let drawn = gray.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: sampleWidth, height: sampleHeight,
+                                          bitsPerComponent: 8, bytesPerRow: sampleWidth,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.interpolationQuality = .low
+            // No flip transform: drawing the CGImage directly leaves the
+            // bitmap rows in top-to-bottom image order. The previous
+            // translate/scale flip stored every signature upside down, which
+            // reversed the overlap relation and made real matches score as
+            // unreliable.
+            context.draw(image, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+            return true
+        }
+        guard drawn else { return nil }
+        var edges = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
+        for y in 1..<sampleHeight {
+            let row = y * sampleWidth
+            for x in 1..<sampleWidth {
+                let p = row + x
+                let dx = abs(Int(gray[p]) - Int(gray[p - 1]))
+                let dy = abs(Int(gray[p]) - Int(gray[p - sampleWidth]))
+                edges[p] = UInt8(min(255, dx + dy))
             }
         }
-        return total / Double(max(count, 1))
+        return Signature(gray: gray, edges: edges, width: sampleWidth, height: sampleHeight)
+    }
+
+    private static func score(_ a: Signature, _ b: Signature, shift: Int,
+                              bars: (top: Int, bottom: Int), rowStep: Int) -> MatchScore? {
+        let height = a.height
+        let overlap = height - shift
+        // b rows [lo, hi) are compared with a rows [lo + shift, hi + shift).
+        // Both must stay clear of the fixed header (b side) and fixed footer
+        // (either side), otherwise fixed chrome is matched against content.
+        let lo = bars.top
+        let hi = min(overlap, height - bars.bottom, height - bars.bottom - shift)
+        guard hi - lo >= max(48, height / 32) else { return nil }
+        var total = 0.0
+        var weightSum = 0.0
+        var detail = 0
+        var samples = 0
+        for y in stride(from: lo, to: hi, by: rowStep) {
+            let aRow = (y + shift) * a.width
+            let bRow = y * b.width
+            for x in 0..<a.width {
+                let ai = aRow + x
+                let bi = bRow + x
+                let edge = max(Int(a.edges[ai]), Int(b.edges[bi]))
+                if edge > 16 { detail += 1 }
+                samples += 1
+                let weight = 1.0 + Double(min(edge, 64)) / 16.0
+                let tone = min(48, abs(Int(a.gray[ai]) - Int(b.gray[bi])))
+                let gradient = min(48, abs(Int(a.edges[ai]) - Int(b.edges[bi])))
+                total += (Double(tone) + 0.7 * Double(gradient)) * weight
+                weightSum += weight
+            }
+        }
+        guard weightSum > 0, samples > 0 else { return nil }
+        return MatchScore(value: total / weightSum,
+                          detailRatio: Double(detail) / Double(samples),
+                          bandHeight: hi - lo)
     }
 }
