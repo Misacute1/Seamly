@@ -5,7 +5,7 @@ import UIKit
 struct StitchPreviewRoute: Identifiable {
     enum Content {
         case screenshots([PHAsset], Int, [String: UIImage])
-        case stitched(UIImage)
+        case stitched(UIImage, URL?, String)
     }
     let content: Content
     let id = UUID()
@@ -123,6 +123,136 @@ private struct ScreenshotPage: View {
                 if !Task.isCancelled { failed = true }
             }
         }
+    }
+}
+
+
+/// Fully rebuilt one-tap result preview: immersive long-image page with
+/// clear liquid-glass chrome and a bottom action toolbar. Manual stitching
+/// reuses the same page; the home result card opens it too.
+struct StitchedResultPreviewView: View {
+    let image: UIImage
+    let fileURL: URL?
+    let seamDetail: String
+    let onClose: () -> Void
+    @State private var chromeVisible = true
+    @State private var showSeams = false
+    @State private var alertText: String?
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Color.black.ignoresSafeArea()
+                PhotoScrollView(image: image, onSingleTap: toggleChrome)
+                    .ignoresSafeArea()
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(alignment: .top) {
+                if chromeVisible {
+                    HStack(alignment: .center) {
+                        LiquidPreviewCapsule {
+                            Text("拼接结果")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.black.opacity(0.88))
+                                .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
+                        }
+                        Spacer(minLength: 12)
+                        LiquidPreviewCloseButton(action: onClose)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 64)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if chromeVisible {
+                    VStack(spacing: 10) {
+                        if showSeams {
+                            LiquidPreviewCapsule {
+                                Text(seamDetail.isEmpty ? "无接缝数据" : "接缝位移 \(seamDetail)")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.black.opacity(0.88))
+                                    .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+                        HStack(spacing: 10) {
+                            if let fileURL {
+                                ShareLink(item: fileURL) {
+                                    ResultToolbarLabel(title: "分享", icon: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.plain)
+                                Button { Task { await saveToPhotos(fileURL) } } label: {
+                                    ResultToolbarLabel(title: "保存到照片", icon: "arrow.down.to.line")
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) { showSeams.toggle() }
+                            } label: {
+                                ResultToolbarLabel(title: "接缝", icon: "rectangle.split.2x1")
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 34)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+        }
+        .statusBarHidden(true)
+        .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
+        .preferredColorScheme(.dark)
+        .alert("提示", isPresented: Binding(get: { alertText != nil }, set: { if !$0 { alertText = nil } })) {
+            Button("好", role: .cancel) { alertText = nil }
+        } message: { Text(alertText ?? "") }
+    }
+
+    private func toggleChrome() {
+        withAnimation(.easeInOut(duration: 0.22)) { chromeVisible.toggle() }
+    }
+
+    private func saveToPhotos(_ url: URL) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            alertText = "没有照片图库的添加权限，请在系统设置中允许保存。"
+            return
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+            }
+            alertText = "长图已保存到系统照片图库。"
+        } catch {
+            alertText = error.localizedDescription
+        }
+    }
+}
+
+private struct ResultToolbarLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.system(size: 15, weight: .semibold))
+        }
+        .foregroundStyle(.black.opacity(0.88))
+        .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .fixedSize()
+        .glassEffect(.clear.interactive(), in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                lineWidth: 1)
+        }
+        .contentShape(Capsule())
     }
 }
 

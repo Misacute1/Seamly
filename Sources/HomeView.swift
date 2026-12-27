@@ -74,8 +74,9 @@ struct HomeView: View {
                 case .screenshots(let assets, let index, let thumbnails):
                     ScreenshotPreviewView(assets: assets, initialIndex: index, thumbnails: thumbnails,
                                           onClose: { previewRoute = nil })
-                case .stitched(let image):
-                    ZoomablePhotoPreview(image: image, title: "拼接结果", onClose: { previewRoute = nil })
+                case .stitched(let image, let url, let seams):
+                    StitchedResultPreviewView(image: image, fileURL: url, seamDetail: seams,
+                                              onClose: { previewRoute = nil })
                 }
             }
         }
@@ -317,7 +318,7 @@ struct HomeView: View {
                 .background(Color.black.opacity(0.03))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
-                Button { previewRoute = StitchPreviewRoute(content: .stitched(image)) } label: {
+                Button { previewRoute = StitchPreviewRoute(content: .stitched(image, resultURL, seamDetail)) } label: {
                     Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(StitchStyle.ink)
@@ -452,7 +453,7 @@ struct HomeView: View {
         seamDetail = stitched.shifts.map(String.init).joined(separator: " ")
         showSeamDetail = false
         progress = 1
-        previewRoute = StitchPreviewRoute(content: .stitched(uiImage))
+        previewRoute = StitchPreviewRoute(content: .stitched(uiImage, url, seamDetail))
     }
 
     private func showError(_ error: Error) {
