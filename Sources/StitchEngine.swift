@@ -37,14 +37,20 @@ enum StitchEngine {
 
         var shifts: [Int] = []
         if align {
+            let signatures = try images.map { image -> Signature in
+                guard let signature = signature(image) else { throw StitchInputError.renderFailed }
+                return signature
+            }
             for index in 1..<images.count {
-                guard let shift = estimateShift(images[index - 1], images[index]) else {
+                guard let shift = estimateShift(signatures[index - 1], signatures[index]) else {
                     throw StitchInputError.noReliableOverlap(index)
                 }
                 shifts.append(shift)
             }
         } else {
-            shifts = Array(repeating: height / 2, count: images.count - 1)
+            // With alignment off, stack whole screenshots instead of guessing
+            // a half-screen overlap and silently cropping real content.
+            shifts = Array(repeating: height, count: images.count - 1)
         }
 
         var offsets = [0]
@@ -60,16 +66,19 @@ enum StitchEngine {
             throw StitchInputError.renderFailed
         }
         context.interpolationQuality = .none
-        let topSafe = Int(Double(height) * 0.12)
-        let bottomSafe = Int(Double(height) * 0.09)
-        var seams: [Int] = []
-        for shift in shifts {
-            seams.append((shift + topSafe + height - bottomSafe) / 2)
+        // Put each seam inside the actual overlap, away from its edges and
+        // from the usual fixed bars when the overlap is large enough.
+        let seams = shifts.map { shift -> Int in
+            let overlap = height - shift
+            if overlap <= 0 { return height }
+            let margin = min(Int(Double(height) * 0.05), overlap / 4)
+            return min(height, max(shift, (shift + margin + height - margin) / 2))
         }
         for index in images.indices {
             let start = index == 0 ? 0 : seams[index - 1] - shifts[index - 1]
             let end = index == images.count - 1 ? height : seams[index]
-            guard end > start,
+            if end == start { continue }
+            guard start >= 0, end > start, end <= height,
                   let crop = images[index].cropping(to: CGRect(x: 0, y: start, width: width, height: end - start)) else {
                 throw StitchInputError.renderFailed
             }
@@ -80,11 +89,10 @@ enum StitchEngine {
         return StitchResult(image: result, shifts: shifts)
     }
 
-    private static func estimateShift(_ first: CGImage, _ second: CGImage) -> Int? {
-        guard let a = signature(first), let b = signature(second) else { return nil }
+    private static func estimateShift(_ a: Signature, _ b: Signature) -> Int? {
         let height = a.height
         let minShift = max(20, Int(Double(height) * 0.03))
-        let maxShift = min(Int(Double(height) * 0.76), height - 80)
+        let maxShift = min(Int(Double(height) * 0.88), height - 80)
         guard maxShift > minShift else { return nil }
         var coarse: [(score: Double, shift: Int)] = []
         for shift in stride(from: minShift, through: maxShift, by: 2) {
@@ -94,11 +102,11 @@ enum StitchEngine {
         var candidates: [Int] = []
         for candidate in coarse where !candidates.contains(where: { abs($0 - candidate.shift) < 22 }) {
             candidates.append(candidate.shift)
-            if candidates.count == 4 { break }
+            if candidates.count == 6 { break }
         }
         var refined: [(score: Double, shift: Int)] = []
         for candidate in candidates {
-            for shift in max(minShift, candidate - 3)...min(maxShift, candidate + 3) {
+            for shift in max(minShift, candidate - 4)...min(maxShift, candidate + 4) {
                 refined.append((score(a, b, shift: shift, rowStep: 1), shift))
             }
         }
@@ -131,8 +139,9 @@ enum StitchEngine {
     }
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int, rowStep: Int) -> Double {
-        let top = Int(Double(a.height) * 0.12)
-        let bottom = a.height - Int(Double(a.height) * 0.09) - shift
+        let overlap = a.height - shift
+        let top = min(Int(Double(a.height) * 0.12), overlap / 4)
+        let bottom = a.height - shift - min(Int(Double(a.height) * 0.09), overlap / 4)
         guard bottom > top else { return .greatestFiniteMagnitude }
         var total = 0.0
         var count = 0

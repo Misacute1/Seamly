@@ -18,6 +18,8 @@ struct HomeView: View {
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormat") private var outputType = "PNG"
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
 
     var body: some View {
         NavigationStack {
@@ -25,24 +27,25 @@ struct HomeView: View {
                 StitchBackdrop()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        header
-                        batchPanel
-                        if let resultImage { resultPanel(resultImage) }
-                        toolsPanel
-                        Text("连续截图时保留几行重叠内容，拼接会更准确。")
-                            .font(.footnote)
+                        header.entrance(appeared, delay: 0, reduceMotion: reduceMotion)
+                        batchPanel.entrance(appeared, delay: 0.05, reduceMotion: reduceMotion)
+                        if let resultImage { resultPanel(resultImage).transition(.opacity.combined(with: .offset(y: 8))) }
+                        toolsPanel.entrance(appeared, delay: 0.10, reduceMotion: reduceMotion)
+                        Text("顺序保留重叠  一键合成  原图保存")
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 28)
+                    .animation(reduceMotion ? .easeOut(duration: 0.18) : .spring(response: 0.46, dampingFraction: 0.88), value: resultImage != nil)
                 }
                 .scrollIndicators(.hidden)
                 if isWorking { progressOverlay }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task { await batch.refresh() }
+            .task { appeared = true; await batch.refresh() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await batch.refresh() } }
             }
@@ -77,18 +80,18 @@ struct HomeView: View {
                         .foregroundStyle(StitchStyle.ink)
                         .frame(width: 44, height: 44)
                         .glassEffect(.regular.interactive(), in: .circle)
-                        .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                        .overlay(Circle().strokeBorder(.black.opacity(0.06), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("拼接历史")
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("截图拼接")
-                    .font(.system(size: 36, weight: .bold))
+                    .font(.system(size: 37, weight: .bold))
                     .tracking(-1.2)
                     .foregroundStyle(StitchStyle.ink)
-                Text("识别连续截图，合成为一张长图")
-                    .font(.subheadline)
+                Text("识别连续截图  合成为一张长图")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
         }
@@ -99,19 +102,19 @@ struct HomeView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text("最近一批").font(.system(size: 20, weight: .semibold))
+                        Text("最近一批").font(.system(size: 25, weight: .semibold))
                         if batch.assets.count >= 2 {
                             Text("\(batch.assets.count) 张")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(StitchStyle.blue)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Color(white: 0.95), in: Capsule())
                         }
                     }
                     if batch.assets.count >= 2 {
-                        Text(batch.dateRange).font(.caption).foregroundStyle(.secondary)
+                        Text(batch.dateRange).font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
                     } else {
-                        Text("自动从相册识别").font(.caption).foregroundStyle(.secondary)
+                        Text("自动从相册识别").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -162,14 +165,14 @@ struct HomeView: View {
                 Button { Task { await stitchRecentBatch() } } label: {
                     GlassActionLabel(title: isWorking ? "正在合成长图" : "合成这批截图", icon: "bolt.fill", loading: isWorking)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StitchPressStyle())
                 .disabled(isWorking)
             } else if batch.authorization == .denied || batch.authorization == .restricted {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("需要相册权限", systemImage: "photo.badge.exclamationmark")
                         .font(.headline)
-                    Text("允许读取照片后，就能自动找出最近一批截图。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    Text("允许读取照片后  就能自动找出最近一批截图")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } label: {
@@ -187,12 +190,24 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
                             .font(.system(size: 16, weight: .semibold))
-                        Text("连续截几张屏幕，回来后自动识别")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("连续截几张屏幕  回来后自动识别")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 14)
+            }
+            Divider().opacity(0.55)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("自动找重叠行").font(.system(size: 16, weight: .semibold))
+                    Text("识别相邻截图的相同区域").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: $alignAutomatically)
+                    .labelsHidden()
+                    .tint(StitchStyle.blue)
+                    .accessibilityLabel("自动找重叠行")
             }
         }
         .padding(18)
@@ -207,7 +222,7 @@ struct HomeView: View {
 
     private var toolsPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("更多工具").font(.system(size: 20, weight: .semibold))
+            Text("更多工具").font(.system(size: 25, weight: .semibold))
             HStack(alignment: .top, spacing: 12) {
                 PhotosPicker(selection: $manualSelection, maxSelectionCount: 20,
                              selectionBehavior: .ordered, matching: .images) {
@@ -267,9 +282,9 @@ struct HomeView: View {
     private func resultPanel(_ image: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("拼接完成").font(.system(size: 20, weight: .semibold))
+                Text("拼接完成").font(.system(size: 25, weight: .semibold))
                 Spacer()
-                Text(resultSize).font(.caption).foregroundStyle(.secondary)
+                Text(resultSize).font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
             }
             Button { previewRoute = StitchPreviewRoute(content: .stitched(image)) } label: {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -397,8 +412,7 @@ private struct GlassActionLabel: View {
         }
         .foregroundStyle(StitchStyle.ink)
         .frame(maxWidth: .infinity, minHeight: 50)
-        .glassEffect(.regular.tint(Color(white: 0.90)).interactive(), in: .capsule)
-        .overlay(Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1))
+        .glassEffect(.clear.interactive(), in: .capsule)
     }
 }
 
@@ -414,7 +428,7 @@ private struct DashboardTile: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(StitchStyle.ink)
                     .frame(width: 38, height: 38)
-                    .glassEffect(.regular, in: .circle)
+                    .background(Color(white: 0.96), in: Circle())
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -422,7 +436,7 @@ private struct DashboardTile: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(StitchStyle.ink)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -430,16 +444,26 @@ private struct DashboardTile: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             shape.fill(Color.white)
-                .glassEffect(.regular, in: shape)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.black.opacity(0.10), lineWidth: 1)
+                .strokeBorder(.black.opacity(0.06), lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .contentShape(RoundedRectangle(cornerRadius: 22))
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+private extension View {
+    func entrance(_ appeared: Bool, delay: Double, reduceMotion: Bool) -> some View {
+        opacity(appeared ? 1 : 0)
+            .offset(y: appeared || reduceMotion ? 0 : 10)
+            .animation(reduceMotion ? .easeOut(duration: 0.18)
+                                    : .spring(response: 0.46, dampingFraction: 0.88).delay(delay),
+                       value: appeared)
     }
 }

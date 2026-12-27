@@ -18,7 +18,12 @@ final class ScreenshotBatchStore: ObservableObject {
         return "\(day) \(formatter.string(from: first))–\(formatter.string(from: last)) · 尺寸一致"
     }
 
+    private var refreshGeneration = 0
+
     func refresh() async {
+        guard !isLoading else { return }
+        refreshGeneration += 1
+        let generation = refreshGeneration
         isLoading = true
         defer { isLoading = false }
         authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -37,9 +42,10 @@ final class ScreenshotBatchStore: ObservableObject {
         let fetched = PHAsset.fetchAssets(with: options)
         var newestFirst: [PHAsset] = []
         fetched.enumerateObjects { asset, _, _ in newestFirst.append(asset) }
+        guard generation == refreshGeneration else { return }
         assets = Self.newestBatch(from: newestFirst)
         thumbnails = [:]
-        loadThumbnails()
+        loadThumbnails(generation: generation)
     }
 
     private static func newestBatch(from assets: [PHAsset]) -> [PHAsset] {
@@ -59,7 +65,7 @@ final class ScreenshotBatchStore: ObservableObject {
         return []
     }
 
-    private func loadThumbnails() {
+    private func loadThumbnails(generation: Int) {
         let manager = PHImageManager.default()
         for asset in assets {
             let options = PHImageRequestOptions()
@@ -68,7 +74,11 @@ final class ScreenshotBatchStore: ObservableObject {
             manager.requestImage(for: asset, targetSize: CGSize(width: 360, height: 600),
                                  contentMode: .aspectFit, options: options) { [weak self] image, _ in
                 guard let image else { return }
-                Task { @MainActor in self?.thumbnails[asset.localIdentifier] = image }
+                Task { @MainActor in
+                    guard let self, generation == self.refreshGeneration,
+                          self.assets.contains(where: { $0.localIdentifier == asset.localIdentifier }) else { return }
+                    self.thumbnails[asset.localIdentifier] = image
+                }
             }
         }
     }
