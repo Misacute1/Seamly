@@ -49,8 +49,7 @@ struct ScreenshotPreviewView: View {
                 .onChange(of: index) { _, _ in zoomed = false }
                 .ignoresSafeArea()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(.all)
+            .frame(width: proxy.size.width, height: proxy.size.height)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -60,21 +59,25 @@ struct ScreenshotPreviewView: View {
                                 .foregroundStyle(.black.opacity(0.88))
                                 .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
-                        Spacer()
+                        Spacer(minLength: 12)
                         LiquidPreviewCloseButton(action: onClose)
                     }
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 18)
-                    // Sit below the Dynamic Island / status-bar band so the
-                    // floating chrome never covers the screenshot's own
-                    // time or battery glyphs.
-                    .padding(.top, proxy.safeAreaInsets.top + 4)
+                    // Chrome stays inside the app bounds (no ignoresSafeArea
+                    // on the overlay): in LiveContainer the host clips the
+                    // app to a narrower rect, so expanding chrome to the
+                    // device width got both ends cut off. 64pt top sits
+                    // below the Dynamic Island band, fully visible.
+                    .padding(.top, 64)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .overlay(alignment: .bottom) {
                 if chromeVisible && assets.count > 1 {
                     LiquidPreviewDots(count: assets.count, index: index)
-                        .padding(.bottom, proxy.safeAreaInsets.bottom + 10)
+                        // Raised clear of the screenshot's own bottom bar.
+                        .padding(.bottom, 104)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -102,7 +105,7 @@ private struct ScreenshotPage: View {
         ZStack {
             Color.black
             if let displayed = image ?? thumbnail {
-                PhotoScrollView(image: displayed, fitWholeScreen: true, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
+                PhotoScrollView(image: displayed, fillScreen: true, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
             } else if failed {
                 ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
                     .foregroundStyle(.white)
@@ -145,8 +148,7 @@ struct ZoomablePhotoPreview: View {
                     ProgressView().tint(.white).controlSize(.large)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(.all)
+            .frame(width: proxy.size.width, height: proxy.size.height)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -156,13 +158,14 @@ struct ZoomablePhotoPreview: View {
                                 .foregroundStyle(.black.opacity(0.88))
                                 .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
-                        Spacer()
+                        Spacer(minLength: 12)
                         LiquidPreviewCloseButton {
                             if let onClose { onClose() } else { dismiss() }
                         }
                     }
+                    .frame(maxWidth: .infinity)
                     .padding(.horizontal, 18)
-                    .padding(.top, proxy.safeAreaInsets.top + 4)
+                    .padding(.top, 64)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
@@ -189,6 +192,7 @@ private struct LiquidPreviewCapsule<Content: View>: View {
         content
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
+            .fixedSize()
             .glassEffect(.clear.interactive(), in: Capsule())
             .overlay {
                 Capsule().strokeBorder(
@@ -254,7 +258,7 @@ private struct LiquidPreviewDots: View {
 }
 
 private final class PhotoViewport: UIScrollView {
-    var fitWholeScreen = false
+    var fillScreen = false
     let photo = UIImageView()
     var displayedImage: UIImage?
     private var fittedBounds: CGSize = .zero
@@ -289,10 +293,10 @@ private final class PhotoViewport: UIScrollView {
         fittedBounds = bounds.size
         setZoomScale(1, animated: false)
         contentInset = .zero
-        if fitWholeScreen {
-            // Whole screenshot visible, edge to edge on the limiting axis:
-            // no width-fill crop, no offset black bands inside the app.
-            let scale = min(bounds.width / image.size.width, bounds.height / image.size.height)
+        if fillScreen {
+            // True fullscreen fill of the app bounds: scale to cover both
+            // axes (slight crop on the long axis), never black bands.
+            let scale = max(bounds.width / image.size.width, bounds.height / image.size.height)
             photo.frame = CGRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
         } else {
             let height = bounds.width * image.size.height / image.size.width
@@ -300,7 +304,9 @@ private final class PhotoViewport: UIScrollView {
         }
         contentSize = photo.frame.size
         centerPhoto()
-        contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+        // Centre the fill crop so both cropped edges share the overflow.
+        contentOffset = CGPoint(x: max(-contentInset.left, (contentSize.width - bounds.width) / 2),
+                                y: max(-contentInset.top, (contentSize.height - bounds.height) / 2))
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -320,7 +326,7 @@ private final class PhotoViewport: UIScrollView {
 
 private struct PhotoScrollView: UIViewRepresentable {
     let image: UIImage
-    var fitWholeScreen = false
+    var fillScreen = false
     var onZoomChanged: ((Bool) -> Void)? = nil
     var onSingleTap: (() -> Void)? = nil
 
@@ -329,7 +335,7 @@ private struct PhotoScrollView: UIViewRepresentable {
     func makeUIView(context: Context) -> PhotoViewport {
         let view = PhotoViewport(frame: .zero)
         view.delegate = context.coordinator
-        view.fitWholeScreen = fitWholeScreen
+        view.fillScreen = fillScreen
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         view.addGestureRecognizer(doubleTap)
@@ -346,8 +352,8 @@ private struct PhotoScrollView: UIViewRepresentable {
     func updateUIView(_ uiView: PhotoViewport, context: Context) {
         context.coordinator.onZoomChanged = onZoomChanged
         context.coordinator.onSingleTap = onSingleTap
-        if uiView.fitWholeScreen != fitWholeScreen {
-            uiView.fitWholeScreen = fitWholeScreen
+        if uiView.fillScreen != fillScreen {
+            uiView.fillScreen = fillScreen
             uiView.displayedImage = nil
         }
         uiView.setImage(image)
