@@ -13,7 +13,7 @@
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
 
-[下载正式版](https://github.com/Misacute1/Seamly/releases/tag/v2.0) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
+[下载正式版 Seamly.ipa](https://github.com/Misacute1/Seamly/releases/download/v2.0/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
 
 </div>
 
