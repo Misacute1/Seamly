@@ -20,6 +20,7 @@ struct HomeView: View {
     @State private var showSeamDetail = false
     @State private var showShortcutHelp = false
     @State private var copiedShortcutURL = false
+    @State private var copiedSealURL = false
     @State private var sourceImages: [CGImage] = []
     @State private var seamShifts: [Double] = []
     @State private var seamOriginalShifts: [Double] = []
@@ -573,6 +574,25 @@ struct HomeView: View {
     private var shortcutHelpPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("一键自动拼接").font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+            Text("Seal / 原生安装").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+            Text("Seal 签名是原生安装，快捷指令里可直接搜「拼接最近截图」动作，也可用下面地址拉起自动拼。")
+                .font(.system(size: 14)).foregroundStyle(.secondary)
+            Text("seamly://auto-stitch")
+                .font(.system(size: 13).monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Button {
+                UIPasteboard.general.string = "seamly://auto-stitch"
+                copiedSealURL = true
+                copiedShortcutURL = false
+            } label: {
+                GlassActionLabel(title: copiedSealURL ? "已复制 Seal 地址" : "复制 Seal / 原生地址", icon: "doc.on.doc")
+            }
+            .buttonStyle(.plain)
+            Text("Gnoix 容器").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
             Text("gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g=")
                 .font(.system(size: 13).monospaced())
                 .foregroundStyle(.secondary)
@@ -583,13 +603,14 @@ struct HomeView: View {
             Button {
                 UIPasteboard.general.string = "gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g="
                 copiedShortcutURL = true
+                copiedSealURL = false
             } label: {
-                GlassActionLabel(title: copiedShortcutURL ? "已复制调用地址" : "复制调用地址", icon: "doc.on.doc")
+                GlassActionLabel(title: copiedShortcutURL ? "已复制 Gnoix 地址" : "复制 Gnoix 容器地址", icon: "doc.on.doc")
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 8) {
                 Text("1. 打开「快捷指令」，新建快捷指令").font(.system(size: 15))
-                Text("2. 添加「URL」动作，粘贴上面的调用地址").font(.system(size: 15))
+                Text("2. 添加「URL」动作，粘贴上面选好的地址（Seal 用第一个，Gnoix 用第二个）").font(.system(size: 15))
                 Text("3. 再添加「打开 URL」动作").font(.system(size: 15))
                 Text("4. 把这个快捷指令绑到控制中心，点一下自动拼接最近截图").font(.system(size: 15))
             }
