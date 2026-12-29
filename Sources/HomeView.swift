@@ -45,6 +45,7 @@ struct HomeView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
+                        bottomLinks
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -316,6 +317,56 @@ struct HomeView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var bottomLinks: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button {
+                if let url = URL(string: "https://github.com/Misacute1/Seamly") {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("GitHub").font(.system(size: 16, weight: .semibold))
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .foregroundStyle(SeamStyle.ink)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .overlay(Capsule().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("打开 GitHub 仓库")
+            Button {
+                let qqURL = URL(string: "mqqwpa://im/chat?chat_type=wpa&uin=2538678657&version=1&src_type=web&web_src=oicqzone.com")
+                if let qqURL, UIApplication.shared.canOpenURL(qqURL) {
+                    UIApplication.shared.open(qqURL)
+                } else if let webURL = URL(string: "https://wpa.qq.com/msgrd?v=3&uin=2538678657&site=qq&menu=yes") {
+                    UIApplication.shared.open(webURL)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("QQ").font(.system(size: 16, weight: .semibold))
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .foregroundStyle(SeamStyle.ink)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .overlay(Capsule().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("打开 QQ 联系")
         }
     }
 
