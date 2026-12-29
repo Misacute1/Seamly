@@ -88,11 +88,8 @@ struct HomeView: View {
                 HStack(spacing: 8) {
                     Image("BrandIcon")
                         .resizable()
-                        .scaledToFill()
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(.black.opacity(0.08), lineWidth: 0.5))
+                        .scaledToFit()
+                        .frame(width: 30, height: 30)
                     Text("Seamly").font(.system(size: 16, weight: .semibold))
                 }
                 .foregroundStyle(SeamStyle.ink)

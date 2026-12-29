@@ -10,13 +10,23 @@
 	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>2.0</string>
-	<key>CFBundleVersion</key><string>37</string>
+	<key>CFBundleVersion</key><string>38</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UILaunchScreen</key><dict/>
 	<key>NSPhotoLibraryUsageDescription</key><string>读取最近截图 自动找出同一批并合成长图 仅在本机处理</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>保存拼好的长图到相册</string>
+	<key>CFBundleIcons</key>
+	<dict><key>CFBundlePrimaryIcon</key><dict>
+		<key>CFBundleIconName</key><string>AppIcon</string>
+		<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array>
+	</dict></dict>
+	<key>CFBundleIcons~ipad</key>
+	<dict><key>CFBundlePrimaryIcon</key><dict>
+		<key>CFBundleIconName</key><string>AppIcon</string>
+		<key>CFBundleIconFiles</key><array><string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array>
+	</dict></dict>
 	<key>CFBundleURLTypes</key>
 	<array><dict>
 		<key>CFBundleURLName</key><string>com.seamly.yeye</string>
