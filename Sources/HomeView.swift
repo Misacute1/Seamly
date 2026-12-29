@@ -18,6 +18,10 @@ struct HomeView: View {
     @State private var progress = 0.0
     @State private var seamDetail = ""
     @State private var showSeamDetail = false
+    @State private var sourceImages: [CGImage] = []
+    @State private var seamShifts: [Double] = []
+    @State private var seamOriginalShifts: [Double] = []
+    @State private var seamAdjustTask: Task<Void, Never>?
     @State private var lastAction: LastAction?
     @State private var manualSignature = ""
     private enum LastAction { case batch, manual }
@@ -333,11 +337,11 @@ struct HomeView: View {
                 .padding(10)
                 .accessibilityLabel("全屏预览拼接长图")
             }
-            if !seamDetail.isEmpty {
+            if !seamShifts.isEmpty {
                 Button(showSeamDetail ? "收起接缝" : "接缝") { showSeamDetail.toggle() }
                     .font(.system(size: 13)).foregroundStyle(SeamStyle.blue)
                 if showSeamDetail {
-                    Text("接缝位移 \(seamDetail)").font(.caption).foregroundStyle(.secondary)
+                    seamAdjustPanel
                 }
             }
             if let resultURL {
@@ -355,6 +359,80 @@ struct HomeView: View {
         }
         .padding(18)
         .seamCard(radius: 28)
+    }
+
+
+    private var seamAdjustPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(seamShifts.indices, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(seamShifts.count > 1 ? "接缝 \(index + 1) 位移" : "接缝位移")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int(seamShifts[index].rounded()))")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 10) {
+                        Button { adjustSeam(index, by: -10) } label: {
+                            Image(systemName: "minus.circle.fill").font(.system(size: 22))
+                        }
+                        .accessibilityLabel("接缝位移减少")
+                        Slider(value: seamBinding(index), in: seamRange(index), step: 1)
+                            .tint(SeamStyle.blue)
+                        Button { adjustSeam(index, by: 10) } label: {
+                            Image(systemName: "plus.circle.fill").font(.system(size: 22))
+                        }
+                        .accessibilityLabel("接缝位移增加")
+                    }
+                    .foregroundStyle(SeamStyle.blue)
+                    .buttonStyle(.plain)
+                }
+            }
+            Text("拖动滑杆或点加减微调，预览实时更新，保存与分享使用调整后的结果。")
+                .font(.caption2).foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func seamRange(_ index: Int) -> ClosedRange<Double> {
+        let height = Double(sourceImages.first?.height ?? 0)
+        let base = index < seamOriginalShifts.count ? seamOriginalShifts[index] : seamShifts[index]
+        return max(0, base - 800)...max(1, min(height, base + 800))
+    }
+
+    private func seamBinding(_ index: Int) -> Binding<Double> {
+        Binding(get: { seamShifts[index] },
+                set: { seamShifts[index] = $0; scheduleSeamRender() })
+    }
+
+    private func adjustSeam(_ index: Int, by delta: Double) {
+        let range = seamRange(index)
+        seamShifts[index] = min(range.upperBound, max(range.lowerBound, seamShifts[index] + delta))
+        scheduleSeamRender()
+    }
+
+    private func scheduleSeamRender() {
+        seamAdjustTask?.cancel()
+        let images = sourceImages
+        let shifts = seamShifts.map { Int($0.rounded()) }
+        let format = outputType
+        seamAdjustTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled, images.count >= 2 else { return }
+            let rendered = try? await Task.detached(priority: .userInitiated) {
+                try SeamEngine.render(images, shifts: shifts)
+            }.value
+            guard !Task.isCancelled, let rendered else { return }
+            let uiImage = UIImage(cgImage: rendered.image)
+            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 0.96) : uiImage.pngData(),
+                  let url = try? SeamHistory.save(data, fileExtension: format.lowercased()) else { return }
+            resultImage = uiImage
+            resultURL = url
+            resultSize = "\(rendered.image.width) × \(rendered.image.height) · \(images.count) 张"
+            seamDetail = shifts.map(String.init).joined(separator: " ")
+        }
     }
 
     private var progressOverlay: some View {
@@ -449,6 +527,9 @@ struct HomeView: View {
             throw SeamInputError.renderFailed
         }
         let url = try SeamHistory.save(data, fileExtension: outputType.lowercased())
+        sourceImages = images
+        seamShifts = seamed.shifts.map(Double.init)
+        seamOriginalShifts = seamShifts
         resultImage = uiImage
         resultURL = url
         resultSize = "\(seamed.image.width) × \(seamed.image.height) · \(images.count) 张"

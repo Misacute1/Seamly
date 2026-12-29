@@ -53,6 +53,12 @@ enum SeamEngine {
             shifts = Array(repeating: height, count: images.count - 1)
         }
 
+        return try render(images, shifts: shifts)
+    }
+
+    static func render(_ images: [CGImage], shifts: [Int]) throws -> SeamResult {
+        let width = images[0].width
+        let height = images[0].height
         var offsets = [0]
         for shift in shifts { offsets.append(offsets.last! + shift) }
         let outputHeight = offsets.last! + height
