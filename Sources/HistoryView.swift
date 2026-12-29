@@ -33,12 +33,12 @@ struct HistoryView: View {
                                     .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
+                                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
                                         Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
-                                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                                            .font(.system(size: 12)).foregroundStyle(SeamStyle.secondaryInk)
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tertiaryInk)
                                 }
                             }
                             .buttonStyle(.plain)
