@@ -653,24 +653,27 @@ private struct DashboardTile: View {
     let subtitle: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(SeamStyle.ink)
-                    .frame(width: 38, height: 38)
-                    .glassEffect(.regular, in: .circle)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .center, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(SeamStyle.ink)
+                .frame(width: 38, height: 38)
+                .glassEffect(.regular, in: .circle)
+            VStack(alignment: .center, spacing: 3) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+                    .multilineTextAlignment(.center)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .center)
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .padding(12)
+                .allowsHitTesting(false)
+        }
         .padding(15)
         .background {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
