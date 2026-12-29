@@ -243,13 +243,34 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("更多工具").font(.system(size: 20, weight: .semibold))
             HStack(alignment: .top, spacing: 12) {
-                PhotosPicker(selection: $manualSelection, maxSelectionCount: 20,
-                             selectionBehavior: .ordered, matching: .images) {
-                    DashboardTile(icon: "photo.on.rectangle", title: "手动选图",
-                                  subtitle: manualSelection.isEmpty ? "从相册选择" : "已选 \(manualSelection.count) 张")
+                ZStack(alignment: .bottomTrailing) {
+                    PhotosPicker(selection: $manualSelection, maxSelectionCount: 20,
+                                 selectionBehavior: .ordered, matching: .images) {
+                        DashboardTile(icon: "photo.on.rectangle", title: "手动选图",
+                                      subtitle: manualSelection.isEmpty ? "从相册选择" : "已选 \(manualSelection.count) 张")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+                    if !manualSelection.isEmpty {
+                        Button {
+                            manualSelection = []
+                            manualSignature = ""
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(SeamStyle.blue)
+                                .frame(width: 34, height: 34)
+                                .glassEffect(.regular.interactive(), in: .circle)
+                                .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isWorking)
+                        .padding(10)
+                        .accessibilityLabel("清除重选")
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(isWorking)
+                .frame(maxWidth: .infinity)
                 Button {
                     withAnimation(.easeInOut(duration: 0.25)) { showSeamDetail.toggle() }
                 } label: {
@@ -293,14 +314,6 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                         .disabled(isWorking)
                     }
-                    Button {
-                        manualSelection = []
-                        manualSignature = ""
-                    } label: {
-                        GlassActionLabel(title: "清除重选", icon: "arrow.counterclockwise")
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isWorking)
                 }
             }
         }
