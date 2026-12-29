@@ -10,7 +10,9 @@
 	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>2.0</string>
-	<key>CFBundleVersion</key><string>41</string>
+	<key>CFBundleVersion</key><string>42</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array><string>mqqwpa</string><string>mqqapi</string></array>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
