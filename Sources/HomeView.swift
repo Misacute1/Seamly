@@ -250,12 +250,6 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isWorking)
-                Button { showSettings = true } label: {
-                    DashboardTile(icon: "slider.horizontal.3", title: "拼图设置", subtitle: "对齐与格式")
-                }
-                .buttonStyle(.plain)
-            }
-            HStack(alignment: .top, spacing: 12) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.25)) { showSeamDetail.toggle() }
                 } label: {
@@ -263,10 +257,16 @@ struct HomeView: View {
                                   subtitle: seamShifts.isEmpty ? "拼接后可调" : "位移 \(seamDetail)")
                 }
                 .buttonStyle(.plain)
+            }
+            HStack(alignment: .top, spacing: 12) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.25)) { showShortcutHelp.toggle() }
                 } label: {
                     DashboardTile(icon: "bolt.circle", title: "快捷指令", subtitle: "一键自动拼接")
+                }
+                .buttonStyle(.plain)
+                Button { showSettings = true } label: {
+                    DashboardTile(icon: "slider.horizontal.3", title: "拼图设置", subtitle: "对齐与格式")
                 }
                 .buttonStyle(.plain)
             }
