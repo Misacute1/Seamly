@@ -26,6 +26,8 @@ struct HomeView: View {
     @State private var seamAdjustTask: Task<Void, Never>?
     @State private var lastAction: LastAction?
     @State private var manualSignature = ""
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<String> = []
     private enum LastAction { case batch, manual }
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormat") private var outputType = "PNG"
@@ -146,28 +148,33 @@ struct HomeView: View {
                 }
                 Spacer()
                 HStack(spacing: 10) {
-                    Button { Task { await batch.refresh() } } label: {
-                        Group {
-                            if batch.isLoading { ProgressView() }
-                            else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
+                    Button { toggleSelecting() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(isSelecting ? (selectedIDs.isEmpty ? "完成" : "已选 \(selectedIDs.count)") : "选取")
+                                .font(.system(size: 14, weight: .semibold))
                         }
-                        .foregroundStyle(SeamStyle.ink)
-                        .frame(width: 38, height: 38)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .foregroundStyle(isSelecting ? Color.white : SeamStyle.ink)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(isSelecting ? Color.accentColor : Color.clear, in: Capsule())
+                        .glassEffect(.regular.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
-                    .disabled(batch.isLoading || isWorking)
-                    .accessibilityLabel("重新识别")
-                    Button { clearAll() } label: {
+                    .disabled(isWorking || batch.assets.isEmpty)
+                    .accessibilityLabel(isSelecting ? "完成选取" : "选取图片")
+                    Button { eraseSelectedOrClear() } label: {
                         Image(systemName: "eraser")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(SeamStyle.ink)
+                            .foregroundStyle(selectedIDs.isEmpty ? SeamStyle.ink : Color.white)
                             .frame(width: 38, height: 38)
+                            .background(selectedIDs.isEmpty ? Color.clear : Color.red, in: Circle())
                             .glassEffect(.regular.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking)
-                    .accessibilityLabel("清除当前批次")
+                    .accessibilityLabel(selectedIDs.isEmpty ? "清除当前批次" : "清除选中的图片")
                 }
             }
 
@@ -177,7 +184,8 @@ struct HomeView: View {
                         ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
                             VStack(spacing: 6) {
                                 Button {
-                                    previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails))
+                                    if isSelecting { toggleSelected(asset.localIdentifier) }
+                                    else { previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails)) }
                                 } label: {
                                     Group {
                                         if let thumbnail = batch.thumbnails[asset.localIdentifier] {
@@ -188,15 +196,31 @@ struct HomeView: View {
                                     }
                                     .frame(width: thumbnailWidth(for: asset), height: 208)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay {
+                                        if selectedIDs.contains(asset.localIdentifier) {
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .strokeBorder(Color.accentColor, lineWidth: 3)
+                                        }
+                                    }
+                                    .overlay(alignment: .topTrailing) {
+                                        if isSelecting {
+                                            Image(systemName: selectedIDs.contains(asset.localIdentifier) ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 24, weight: .semibold))
+                                                .foregroundStyle(selectedIDs.contains(asset.localIdentifier) ? Color.accentColor : Color.white)
+                                                .background(Circle().fill(Color.black.opacity(0.25)))
+                                                .padding(6)
+                                        }
+                                    }
+                                    .scaleEffect(selectedIDs.contains(asset.localIdentifier) ? 0.97 : 1)
+                                    .animation(.easeInOut(duration: 0.15), value: selectedIDs)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("查看第 \(index + 1) 张截图")
-                                .contextMenu {
-                                    if index > 0 { Button("向前移", systemImage: "arrow.left") { batch.move(from: index, by: -1) } }
-                                    if index < batch.assets.count - 1 { Button("向后移", systemImage: "arrow.right") { batch.move(from: index, by: 1) } }
-                                    Button("从这批移除", systemImage: "trash", role: .destructive) { batch.remove(at: index) }
-                                }
+                                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                    if !isSelecting { isSelecting = true }
+                                    selectedIDs.insert(asset.localIdentifier)
+                                })
+                                .accessibilityLabel(isSelecting ? "选取第 \(index + 1) 张截图" : "查看第 \(index + 1) 张截图")
                                 Text("\(index + 1)")
                                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                                     .foregroundStyle(.secondary)
@@ -246,7 +270,28 @@ struct HomeView: View {
         .seamCard(radius: 28)
     }
 
+    private func toggleSelecting() {
+        isSelecting.toggle()
+        if !isSelecting { selectedIDs = [] }
+    }
+
+    private func toggleSelected(_ id: String) {
+        if selectedIDs.contains(id) { selectedIDs.remove(id) } else { selectedIDs.insert(id) }
+    }
+
+    private func eraseSelectedOrClear() {
+        if selectedIDs.isEmpty {
+            clearAll()
+        } else {
+            batch.remove(ids: selectedIDs)
+            selectedIDs = []
+            isSelecting = false
+        }
+    }
+
     private func clearAll() {
+        isSelecting = false
+        selectedIDs = []
         batch.clear()
         manualSelection = []
         manualSignature = ""

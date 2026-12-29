@@ -95,6 +95,12 @@ final class ScreenshotBatchStore: ObservableObject {
         thumbnails[removed.localIdentifier] = nil
     }
 
+    func remove(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        assets.removeAll { ids.contains($0.localIdentifier) }
+        for id in ids { thumbnails[id] = nil }
+    }
+
     func move(from index: Int, by offset: Int) {
         let target = index + offset
         guard assets.indices.contains(index), assets.indices.contains(target) else { return }
