@@ -28,6 +28,9 @@ struct HomeView: View {
     @State private var manualSignature = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<String> = []
+    // Long-press selects on press; the Button action still fires on release.
+    // Remember that press so its release tap is swallowed instead of toggling off.
+    @State private var longPressTapGuard: (id: String, at: Date)?
     private enum LastAction { case batch, manual }
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormat") private var outputType = "PNG"
@@ -184,7 +187,11 @@ struct HomeView: View {
                         ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
                             VStack(spacing: 6) {
                                 Button {
-                                    if isSelecting { toggleSelected(asset.localIdentifier) }
+                                    if let guardPress = longPressTapGuard,
+                                       guardPress.id == asset.localIdentifier,
+                                       Date().timeIntervalSince(guardPress.at) < 30.0 {
+                                        longPressTapGuard = nil
+                                    } else if isSelecting { toggleSelected(asset.localIdentifier) }
                                     else { previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails)) }
                                 } label: {
                                     Group {
@@ -217,6 +224,9 @@ struct HomeView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                    // Long-press only enters selection and selects;
+                                    // it never deselects. Guard the release tap.
+                                    longPressTapGuard = (asset.localIdentifier, Date())
                                     if !isSelecting { isSelecting = true }
                                     selectedIDs.insert(asset.localIdentifier)
                                 })
