@@ -18,6 +18,8 @@ struct HomeView: View {
     @State private var progress = 0.0
     @State private var seamDetail = ""
     @State private var showSeamDetail = false
+    @State private var showShortcutHelp = false
+    @State private var copiedShortcutURL = false
     @State private var sourceImages: [CGImage] = []
     @State private var seamShifts: [Double] = []
     @State private var seamOriginalShifts: [Double] = []
@@ -253,6 +255,35 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
             }
+            HStack(alignment: .top, spacing: 12) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { showSeamDetail.toggle() }
+                } label: {
+                    DashboardTile(icon: "rectangle.split.2x1", title: "接缝调整",
+                                  subtitle: seamShifts.isEmpty ? "拼接后可调" : "位移 \(seamDetail)")
+                }
+                .buttonStyle(.plain)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { showShortcutHelp.toggle() }
+                } label: {
+                    DashboardTile(icon: "bolt.circle", title: "快捷指令", subtitle: "一键自动拼接")
+                }
+                .buttonStyle(.plain)
+            }
+            if showSeamDetail {
+                if seamShifts.isEmpty {
+                    Text("先拼接一次截图，这里就能拖动滑杆调整接缝。")
+                        .font(.system(size: 15)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                } else {
+                    seamAdjustPanel
+                }
+            }
+            if showShortcutHelp {
+                shortcutHelpPanel
+            }
             if manualSelection.count >= 1 {
                 HStack(spacing: 10) {
                     if manualSelection.count >= 2 {
@@ -337,13 +368,6 @@ struct HomeView: View {
                 .padding(10)
                 .accessibilityLabel("全屏预览拼接长图")
             }
-            if !seamShifts.isEmpty {
-                Button(showSeamDetail ? "收起接缝" : "接缝") { showSeamDetail.toggle() }
-                    .font(.system(size: 13)).foregroundStyle(SeamStyle.blue)
-                if showSeamDetail {
-                    seamAdjustPanel
-                }
-            }
             if let resultURL {
                 HStack(spacing: 10) {
                     ShareLink(item: resultURL) {
@@ -363,25 +387,27 @@ struct HomeView: View {
 
 
     private var seamAdjustPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
             ForEach(seamShifts.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(seamShifts.count > 1 ? "接缝 \(index + 1) 位移" : "接缝位移")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
                         Spacer()
                         Text("\(Int(seamShifts[index].rounded()))")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            .font(.system(size: 17, weight: .semibold).monospacedDigit()).foregroundStyle(SeamStyle.blue)
                     }
                     HStack(spacing: 10) {
                         Button { adjustSeam(index, by: -10) } label: {
-                            Image(systemName: "minus.circle.fill").font(.system(size: 22))
+                            Image(systemName: "minus.circle.fill").font(.system(size: 38)).frame(width: 52, height: 52).contentShape(Rectangle())
                         }
                         .accessibilityLabel("接缝位移减少")
                         Slider(value: seamBinding(index), in: seamRange(index), step: 1)
                             .tint(SeamStyle.blue)
+                            .scaleEffect(x: 1, y: 1.6)
+                            .frame(height: 52)
                         Button { adjustSeam(index, by: 10) } label: {
-                            Image(systemName: "plus.circle.fill").font(.system(size: 22))
+                            Image(systemName: "plus.circle.fill").font(.system(size: 38)).frame(width: 52, height: 52).contentShape(Rectangle())
                         }
                         .accessibilityLabel("接缝位移增加")
                     }
@@ -390,10 +416,48 @@ struct HomeView: View {
                 }
             }
             Text("拖动滑杆或点加减微调，预览实时更新，保存与分享使用调整后的结果。")
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.system(size: 14)).foregroundStyle(.secondary)
         }
-        .padding(12)
-        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+
+    private var shortcutHelpPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("一键自动拼接").font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+            Text("gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g=")
+                .font(.system(size: 13).monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Button {
+                UIPasteboard.general.string = "gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g="
+                copiedShortcutURL = true
+            } label: {
+                GlassActionLabel(title: copiedShortcutURL ? "已复制调用地址" : "复制调用地址", icon: "doc.on.doc")
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("1. 打开「快捷指令」，新建快捷指令").font(.system(size: 15))
+                Text("2. 添加「URL」动作，粘贴上面的调用地址").font(.system(size: 15))
+                Text("3. 再添加「打开 URL」动作").font(.system(size: 15))
+                Text("4. 把这个快捷指令绑到控制中心，点一下自动拼接最近截图").font(.system(size: 15))
+            }
+            .foregroundStyle(.secondary)
+            Button {
+                if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
+            } label: {
+                GlassActionLabel(title: "打开快捷指令 App", icon: "arrow.up.forward.app")
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func seamRange(_ index: Int) -> ClosedRange<Double> {
@@ -606,7 +670,7 @@ private struct DashboardTile: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
         .padding(15)
         .background {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
