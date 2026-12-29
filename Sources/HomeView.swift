@@ -2,6 +2,7 @@ import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
+import UserNotifications
 
 struct HomeView: View {
     @StateObject private var batch = ScreenshotBatchStore()
@@ -35,6 +36,8 @@ struct HomeView: View {
     private enum LastAction { case batch, manual }
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormat") private var outputType = "PNG"
+    @AppStorage("autoStitchOnOpen") private var autoStitchOnOpen = false
+    @AppStorage("lastAutoStitchedBatchSignature") private var lastAutoStitchedBatchSignature = ""
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -62,9 +65,9 @@ struct HomeView: View {
             }
             .environment(\.colorScheme, .light)
             .toolbar(.hidden, for: .navigationBar)
-            .task { await batch.refresh() }
+            .task { await refreshAndMaybeAutoStitch() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await batch.refresh() } }
+                if phase == .active { Task { await refreshAndMaybeAutoStitch() } }
             }
             .alert(alertTitle, isPresented: Binding(get: { alertText != nil }, set: { if !$0 { alertText = nil } })) {
                 if lastAction != nil && alertTitle == "拼接遇到问题" {
@@ -479,13 +482,21 @@ struct HomeView: View {
                     }
                 }
                 .tint(SeamStyle.blue)
+                Toggle(isOn: $autoStitchOnOpen) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("打开时自动拼接最近一批")
+                        Text("配合 Seal 空间客应用等只能打开软件的捷径：打开即自动拼好存相册，同一批不会重复拼")
+                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                    }
+                }
+                .tint(SeamStyle.blue)
                 Picker("导出格式", selection: $outputType) {
                     Text("PNG").tag("PNG")
                     Text("JPG").tag("JPG")
                 }
                 Section {
 #if SEAMLY_PLUGIN
-                    LabeledContent("当前版本", value: "2.2 插件版")
+                    LabeledContent("当前版本", value: "2.3 插件版")
 #else
                     LabeledContent("当前版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知")
 #endif
@@ -697,6 +708,48 @@ struct HomeView: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .allowsHitTesting(false)
+    }
+
+    /// Open-auto-stitch: for launchers that can only open the app
+    /// (e.g. Seal guest-app shortcut), stitch the newest batch as
+    /// soon as the app opens / returns to foreground. Same batch
+    /// (same asset identifiers) is never auto-stitched twice.
+    private func refreshAndMaybeAutoStitch() async {
+        await batch.refresh()
+        guard autoStitchOnOpen, !isWorking, batch.assets.count >= 2 else { return }
+        let signature = batch.assets.map(\.localIdentifier).joined(separator: "|")
+        guard signature != lastAutoStitchedBatchSignature else { return }
+        lastAutoStitchedBatchSignature = signature
+        let previousResultURL = resultURL
+        await stitchRecentBatch()
+        guard let resultURL, resultURL != previousResultURL else {
+            // Failed: allow a retry on next open/foreground.
+            lastAutoStitchedBatchSignature = ""
+            return
+        }
+        await saveToPhotosSilently(resultURL)
+        await notifyAutoStitchDone()
+    }
+
+    private func saveToPhotosSilently(_ url: URL) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return }
+        try? await PHPhotoLibrary.shared().performChanges {
+            PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+        }
+    }
+
+    private func notifyAutoStitchDone() async {
+#if !SEAMLY_PLUGIN
+        let center = UNUserNotificationCenter.current()
+        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        let content = UNMutableNotificationContent()
+        content.title = "Seamly 拼接完成"
+        content.body = "最近一批截图已自动拼接，长图 \(resultSize)，已存入相册。"
+        content.sound = .default
+        try? await center.add(UNNotificationRequest(identifier: UUID().uuidString,
+                                                    content: content, trigger: nil))
+#endif
     }
 
     private func stitchRecentBatch(snapshot: [PHAsset]? = nil) async {
