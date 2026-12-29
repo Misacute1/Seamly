@@ -4,13 +4,13 @@ import SwiftUI
 import UIKit
 
 struct HistoryView: View {
-    @State private var records: [StitchedRecord] = []
-    @State private var selected: StitchedRecord?
+    @State private var records: [SeamRecord] = []
+    @State private var selected: SeamRecord?
     @State private var confirmClear = false
     @State private var query = ""
     @State private var statusText: String?
 
-    private var filtered: [StitchedRecord] {
+    private var filtered: [SeamRecord] {
         guard !query.isEmpty else { return records }
         return records.filter {
             $0.date.formatted(date: .abbreviated, time: .shortened).contains(query)
@@ -20,7 +20,7 @@ struct HistoryView: View {
 
     var body: some View {
         ZStack {
-            StitchBackdrop()
+            SeamBackdrop()
             Group {
                 if records.isEmpty {
                     ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
@@ -61,13 +61,13 @@ struct HistoryView: View {
                 }
             }
         }
-        .onAppear { records = StitchHistory.load() }
+        .onAppear { records = SeamHistory.load() }
         .fullScreenCover(item: $selected) { record in
             HistoryDetailView(record: record,
                               onClose: { selected = nil },
                               onDelete: {
-                                  try? StitchHistory.delete(record)
-                                  records = StitchHistory.load()
+                                  try? SeamHistory.delete(record)
+                                  records = SeamHistory.load()
                                   selected = nil
                               },
                               onStatus: { statusText = $0 })
@@ -77,16 +77,16 @@ struct HistoryView: View {
         } message: { Text(statusText ?? "") }
         .confirmationDialog("清空所有拼接记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空记录", role: .destructive) {
-                for record in records { try? StitchHistory.delete(record) }
-                records = StitchHistory.load()
+                for record in records { try? SeamHistory.delete(record) }
+                records = SeamHistory.load()
             }
             Button("取消", role: .cancel) {}
         }
     }
 
     private func delete(at offsets: IndexSet) {
-        for index in offsets { try? StitchHistory.delete(records[index]) }
-        records = StitchHistory.load()
+        for index in offsets { try? SeamHistory.delete(records[index]) }
+        records = SeamHistory.load()
     }
 }
 
@@ -122,7 +122,7 @@ private struct HistoryThumbnail: View {
 
 /// build21 history detail actions restored: save to Photos, share, delete.
 private struct HistoryDetailView: View {
-    let record: StitchedRecord
+    let record: SeamRecord
     let onClose: () -> Void
     let onDelete: () -> Void
     let onStatus: (String) -> Void

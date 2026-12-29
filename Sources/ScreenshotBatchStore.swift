@@ -97,7 +97,7 @@ final class ScreenshotBatchStore: ObservableObject {
 
     func originalImages(from snapshot: [PHAsset]? = nil, progress: ((Int, Int) -> Void)? = nil) async throws -> [CGImage] {
         let source = snapshot ?? assets
-        guard source.count >= 2 else { throw StitchInputError.unreadableImage }
+        guard source.count >= 2 else { throw SeamInputError.unreadableImage }
         var images: [CGImage] = []
         for (index, asset) in source.enumerated() {
             let image = try await Self.originalImage(for: asset)
@@ -140,7 +140,7 @@ final class ScreenshotBatchStore: ObservableObject {
                 if requestID != PHInvalidImageRequestID {
                     PHImageManager.default().cancelImageRequest(requestID)
                 }
-                if box.claim() { continuation.resume(throwing: StitchInputError.unreadableImage) }
+                if box.claim() { continuation.resume(throwing: SeamInputError.unreadableImage) }
             }
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 15, execute: timeout)
             requestID = PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
@@ -152,7 +152,7 @@ final class ScreenshotBatchStore: ObservableObject {
                 }
                 guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                    continuation.resume(throwing: StitchInputError.unreadableImage); return
+                    continuation.resume(throwing: SeamInputError.unreadableImage); return
                 }
                 continuation.resume(returning: image)
             }
@@ -171,7 +171,7 @@ final class ScreenshotBatchStore: ObservableObject {
                 if requestID != PHInvalidImageRequestID {
                     PHImageManager.default().cancelImageRequest(requestID)
                 }
-                if box.claim() { continuation.resume(throwing: StitchInputError.unreadableImage) }
+                if box.claim() { continuation.resume(throwing: SeamInputError.unreadableImage) }
             }
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 15, execute: timeout)
             let target = CGSize(width: asset.pixelWidth, height: asset.pixelHeight)
@@ -183,7 +183,7 @@ final class ScreenshotBatchStore: ObservableObject {
                 timeout.cancel()
                 if let error = info?[PHImageErrorKey] as? Error { continuation.resume(throwing: error); return }
                 guard let cgImage = image?.cgImage else {
-                    continuation.resume(throwing: StitchInputError.unreadableImage); return
+                    continuation.resume(throwing: SeamInputError.unreadableImage); return
                 }
                 continuation.resume(returning: cgImage)
             }

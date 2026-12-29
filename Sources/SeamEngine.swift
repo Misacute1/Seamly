@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-enum StitchInputError: LocalizedError {
+enum SeamInputError: LocalizedError {
     case notEnoughImages
     case mismatchedDimensions
     case unreadableImage
@@ -21,29 +21,29 @@ enum StitchInputError: LocalizedError {
     }
 }
 
-struct StitchResult {
+struct SeamResult {
     let image: CGImage
     let shifts: [Int]
 }
 
-enum StitchEngine {
-    static func combine(_ images: [CGImage], align: Bool) throws -> StitchResult {
-        guard images.count >= 2 else { throw StitchInputError.notEnoughImages }
+enum SeamEngine {
+    static func combine(_ images: [CGImage], align: Bool) throws -> SeamResult {
+        guard images.count >= 2 else { throw SeamInputError.notEnoughImages }
         let width = images[0].width
         let height = images[0].height
         guard images.allSatisfy({ $0.width == width && $0.height == height }) else {
-            throw StitchInputError.mismatchedDimensions
+            throw SeamInputError.mismatchedDimensions
         }
 
         var shifts: [Int] = []
         if align {
             let signatures = try images.map { image -> Signature in
-                guard let signature = signature(image) else { throw StitchInputError.renderFailed }
+                guard let signature = signature(image) else { throw SeamInputError.renderFailed }
                 return signature
             }
             for index in 1..<images.count {
                 guard let shift = estimateShift(signatures[index - 1], signatures[index]) else {
-                    throw StitchInputError.noReliableOverlap(index)
+                    throw SeamInputError.noReliableOverlap(index)
                 }
                 shifts.append(shift)
             }
@@ -57,13 +57,13 @@ enum StitchEngine {
         for shift in shifts { offsets.append(offsets.last! + shift) }
         let outputHeight = offsets.last! + height
         guard outputHeight > 0, Int64(width) * Int64(outputHeight) <= 80_000_000 else {
-            throw StitchInputError.outputTooLarge
+            throw SeamInputError.outputTooLarge
         }
         guard let context = CGContext(data: nil, width: width, height: outputHeight,
                                       bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            throw StitchInputError.renderFailed
+            throw SeamInputError.renderFailed
         }
         context.interpolationQuality = .none
         // Put each seam inside the actual overlap, away from its edges and
@@ -80,13 +80,13 @@ enum StitchEngine {
             if end == start { continue }
             guard start >= 0, end > start, end <= height,
                   let crop = images[index].cropping(to: CGRect(x: 0, y: start, width: width, height: end - start)) else {
-                throw StitchInputError.renderFailed
+                throw SeamInputError.renderFailed
             }
             let outputY = outputHeight - offsets[index] - end
             context.draw(crop, in: CGRect(x: 0, y: outputY, width: width, height: end - start))
         }
-        guard let result = context.makeImage() else { throw StitchInputError.renderFailed }
-        return StitchResult(image: result, shifts: shifts)
+        guard let result = context.makeImage() else { throw SeamInputError.renderFailed }
+        return SeamResult(image: result, shifts: shifts)
     }
 
     // MARK: - Alignment matching

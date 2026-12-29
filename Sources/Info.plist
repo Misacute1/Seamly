@@ -10,7 +10,7 @@
 	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>2.0</string>
-	<key>CFBundleVersion</key><string>36</string>
+	<key>CFBundleVersion</key><string>37</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
@@ -20,7 +20,7 @@
 	<key>CFBundleURLTypes</key>
 	<array><dict>
 		<key>CFBundleURLName</key><string>com.seamly.yeye</string>
-		<key>CFBundleURLSchemes</key><array><string>seamly</string><string>stitchcap</string></array>
+		<key>CFBundleURLSchemes</key><array><string>seamly</string></array>
 	</dict></array>
 	<key>UIAppFonts</key><array><string>langman-yayuan-serif.ttf</string></array>
 </dict>

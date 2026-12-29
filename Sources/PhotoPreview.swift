@@ -2,10 +2,10 @@ import Photos
 import SwiftUI
 import UIKit
 
-struct StitchPreviewRoute: Identifiable {
+struct SeamPreviewRoute: Identifiable {
     enum Content {
         case screenshots([PHAsset], Int, [String: UIImage])
-        case stitched(UIImage, URL?, String)
+        case seamed(UIImage, URL?, String)
     }
     let content: Content
     let id = UUID()
@@ -143,7 +143,7 @@ private struct ScreenshotPage: View {
 /// Fully rebuilt one-tap result preview: immersive long-image page with
 /// clear liquid-glass chrome and a bottom action toolbar. Manual stitching
 /// reuses the same page; the home result card opens it too.
-struct StitchedResultPreviewView: View {
+struct SeamResultPreviewView: View {
     let image: UIImage
     let fileURL: URL?
     let seamDetail: String

@@ -1,13 +1,13 @@
 import SwiftUI
 
-enum StitchStyle {
+enum SeamStyle {
     static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
     static let ink = Color(white: 0.10)
     static let secondaryInk = Color(white: 0.43)
     static let canvas = Color.white
 }
 
-struct StitchCard: ViewModifier {
+struct SeamCard: ViewModifier {
     var radius: CGFloat = 21
 
     func body(content: Content) -> some View {
@@ -20,13 +20,13 @@ struct StitchCard: ViewModifier {
 }
 
 extension View {
-    func stitchCard(radius: CGFloat = 24) -> some View { modifier(StitchCard(radius: radius)) }
+    func seamCard(radius: CGFloat = 24) -> some View { modifier(SeamCard(radius: radius)) }
 }
 
-struct StitchBackdrop: View {
+struct SeamBackdrop: View {
     var body: some View {
         ZStack {
-            StitchStyle.canvas
+            SeamStyle.canvas
         }
         .ignoresSafeArea()
     }

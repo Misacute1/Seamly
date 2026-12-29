@@ -13,7 +13,7 @@ struct HomeView: View {
     @State private var resultSize = ""
     @State private var alertText: String?
     @State private var alertTitle = "拼接遇到问题"
-    @State private var previewRoute: StitchPreviewRoute?
+    @State private var previewRoute: SeamPreviewRoute?
     @State private var showSettings = false
     @State private var progress = 0.0
     @State private var seamDetail = ""
@@ -28,7 +28,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                StitchBackdrop()
+                SeamBackdrop()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         header
@@ -74,8 +74,8 @@ struct HomeView: View {
                 case .screenshots(let assets, let index, let thumbnails):
                     ScreenshotPreviewView(assets: assets, initialIndex: index, thumbnails: thumbnails,
                                           onClose: { previewRoute = nil })
-                case .stitched(let image, let url, let seams):
-                    StitchedResultPreviewView(image: image, fileURL: url, seamDetail: seams,
+                case .seamed(let image, let url, let seams):
+                    SeamResultPreviewView(image: image, fileURL: url, seamDetail: seams,
                                               onClose: { previewRoute = nil })
                 }
             }
@@ -85,17 +85,22 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 17) {
             HStack {
-                HStack(spacing: 7) {
-                    Image(systemName: "square.on.square")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text("StitchCap").font(.system(size: 15, weight: .semibold))
+                HStack(spacing: 8) {
+                    Image("BrandIcon")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(.black.opacity(0.08), lineWidth: 0.5))
+                    Text("Seamly").font(.system(size: 16, weight: .semibold))
                 }
-                .foregroundStyle(StitchStyle.ink)
+                .foregroundStyle(SeamStyle.ink)
                 Spacer()
                 NavigationLink { HistoryView() } label: {
                     Image(systemName: "clock.arrow.circlepath")
                         .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(StitchStyle.ink)
+                        .foregroundStyle(SeamStyle.ink)
                         .frame(width: 44, height: 44)
                         .glassEffect(.regular.interactive(), in: .circle)
                         .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
@@ -107,7 +112,7 @@ struct HomeView: View {
                 Text("截图拼接")
                     .font(.system(size: 36, weight: .bold))
                     .tracking(-1.2)
-                    .foregroundStyle(StitchStyle.ink)
+                    .foregroundStyle(SeamStyle.ink)
                 Text("识别连续截图，合成为一张长图")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -141,7 +146,7 @@ struct HomeView: View {
                         if batch.isLoading { ProgressView() }
                         else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
                     }
-                    .foregroundStyle(StitchStyle.ink)
+                    .foregroundStyle(SeamStyle.ink)
                     .frame(width: 38, height: 38)
                     .glassEffect(.regular.interactive(), in: .circle)
                 }
@@ -156,7 +161,7 @@ struct HomeView: View {
                         ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
                             VStack(spacing: 6) {
                                 Button {
-                                    previewRoute = StitchPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails))
+                                    previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails))
                                 } label: {
                                     Group {
                                         if let thumbnail = batch.thumbnails[asset.localIdentifier] {
@@ -207,7 +212,7 @@ struct HomeView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "square.stack.3d.up")
                         .font(.system(size: 25, weight: .light))
-                        .foregroundStyle(StitchStyle.ink)
+                        .foregroundStyle(SeamStyle.ink)
                         .frame(width: 52, height: 52)
                         .glassEffect(.regular, in: .circle)
                     VStack(alignment: .leading, spacing: 4) {
@@ -222,7 +227,7 @@ struct HomeView: View {
             }
         }
         .padding(18)
-        .stitchCard(radius: 28)
+        .seamCard(radius: 28)
     }
 
     private func thumbnailWidth(for asset: PHAsset) -> CGFloat {
@@ -279,7 +284,7 @@ struct HomeView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .tint(StitchStyle.blue)
+                .tint(SeamStyle.blue)
                 Picker("导出格式", selection: $outputType) {
                     Text("PNG").tag("PNG")
                     Text("JPG").tag("JPG")
@@ -318,10 +323,10 @@ struct HomeView: View {
                 .background(Color.black.opacity(0.03))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
-                Button { previewRoute = StitchPreviewRoute(content: .stitched(image, resultURL, seamDetail)) } label: {
+                Button { previewRoute = SeamPreviewRoute(content: .seamed(image, resultURL, seamDetail)) } label: {
                     Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(StitchStyle.ink)
+                        .foregroundStyle(SeamStyle.ink)
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .glassEffect(.clear.interactive(), in: Capsule())
                         .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 1))
@@ -333,7 +338,7 @@ struct HomeView: View {
             }
             if !seamDetail.isEmpty {
                 Button(showSeamDetail ? "收起接缝" : "接缝") { showSeamDetail.toggle() }
-                    .font(.system(size: 13)).foregroundStyle(StitchStyle.blue)
+                    .font(.system(size: 13)).foregroundStyle(SeamStyle.blue)
                 if showSeamDetail {
                     Text("接缝位移 \(seamDetail)").font(.caption).foregroundStyle(.secondary)
                 }
@@ -352,14 +357,14 @@ struct HomeView: View {
             }
         }
         .padding(18)
-        .stitchCard(radius: 28)
+        .seamCard(radius: 28)
     }
 
     private var progressOverlay: some View {
         ZStack {
             Color.black.opacity(0.14).ignoresSafeArea()
             VStack(spacing: 14) {
-                ProgressView(value: progress).frame(width: 180).tint(StitchStyle.blue)
+                ProgressView(value: progress).frame(width: 180).tint(SeamStyle.blue)
                 Text(stage).font(.subheadline.weight(.semibold))
                 Text("正在本机处理截图").font(.caption).foregroundStyle(.secondary)
             }
@@ -406,7 +411,7 @@ struct HomeView: View {
                     stage = "读取第 \(done) / \(total) 张…"
                 }
             }
-            try await createStitch(images)
+            try await createSeam(images)
         } catch { showError(error) }
     }
 
@@ -425,35 +430,35 @@ struct HomeView: View {
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                    throw StitchInputError.unreadableImage
+                    throw SeamInputError.unreadableImage
                 }
                 images.append(image)
             }
-            try await createStitch(images)
+            try await createSeam(images)
         } catch { showError(error) }
     }
 
-    private func createStitch(_ images: [CGImage]) async throws {
+    private func createSeam(_ images: [CGImage]) async throws {
         stage = "识别重叠并拼接…"
         progress = 0.65
         let align = alignAutomatically
-        let stitched = try await Task.detached(priority: .userInitiated) {
-            try StitchEngine.combine(images, align: align)
+        let seamed = try await Task.detached(priority: .userInitiated) {
+            try SeamEngine.combine(images, align: align)
         }.value
         stage = "保存长图…"
         progress = 0.9
-        let uiImage = UIImage(cgImage: stitched.image)
+        let uiImage = UIImage(cgImage: seamed.image)
         guard let data = outputType == "JPG" ? uiImage.jpegData(compressionQuality: 0.96) : uiImage.pngData() else {
-            throw StitchInputError.renderFailed
+            throw SeamInputError.renderFailed
         }
-        let url = try StitchHistory.save(data, fileExtension: outputType.lowercased())
+        let url = try SeamHistory.save(data, fileExtension: outputType.lowercased())
         resultImage = uiImage
         resultURL = url
-        resultSize = "\(stitched.image.width) × \(stitched.image.height) · \(images.count) 张"
-        seamDetail = stitched.shifts.map(String.init).joined(separator: " ")
+        resultSize = "\(seamed.image.width) × \(seamed.image.height) · \(images.count) 张"
+        seamDetail = seamed.shifts.map(String.init).joined(separator: " ")
         showSeamDetail = false
         progress = 1
-        previewRoute = StitchPreviewRoute(content: .stitched(uiImage, url, seamDetail))
+        previewRoute = SeamPreviewRoute(content: .seamed(uiImage, url, seamDetail))
     }
 
     private func showError(_ error: Error) {
@@ -492,7 +497,7 @@ private struct GlassActionLabel: View {
             else { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
             Text(title).font(.system(size: 16, weight: .semibold))
         }
-        .foregroundStyle(StitchStyle.ink)
+        .foregroundStyle(SeamStyle.ink)
         .frame(maxWidth: .infinity, minHeight: 50)
         .glassEffect(.regular.tint(Color(white: 0.90)).interactive(), in: .capsule)
         .contentShape(Capsule())
@@ -510,7 +515,7 @@ private struct DashboardTile: View {
             HStack {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(StitchStyle.ink)
+                    .foregroundStyle(SeamStyle.ink)
                     .frame(width: 38, height: 38)
                     .glassEffect(.regular, in: .circle)
                 Spacer(minLength: 0)
@@ -519,7 +524,7 @@ private struct DashboardTile: View {
                     .foregroundStyle(.tertiary)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(StitchStyle.ink)
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(SeamStyle.ink)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }
