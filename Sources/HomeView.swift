@@ -89,8 +89,8 @@ struct HomeView: View {
                     Image("BrandIcon")
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 30, height: 30)
-                    Text("Seamly").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                    Text("Seamly").font(.system(size: 20, weight: .bold))
                 }
                 .foregroundStyle(SeamStyle.ink)
                 Spacer()
