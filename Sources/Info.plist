@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
-	<key>CFBundleDisplayName</key><string>拼图</string>
+	<key>CFBundleDisplayName</key><string>Seamly</string>
 	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -19,8 +19,8 @@
 	<key>NSPhotoLibraryAddUsageDescription</key><string>保存拼好的长图到相册</string>
 	<key>CFBundleURLTypes</key>
 	<array><dict>
-		<key>CFBundleURLName</key><string>com.nai.stitchcap</string>
-		<key>CFBundleURLSchemes</key><array><string>stitchcap</string></array>
+		<key>CFBundleURLName</key><string>com.seamly.yeye</string>
+		<key>CFBundleURLSchemes</key><array><string>seamly</string><string>stitchcap</string></array>
 	</dict></array>
 	<key>UIAppFonts</key><array><string>langman-yayuan-serif.ttf</string></array>
 </dict>
