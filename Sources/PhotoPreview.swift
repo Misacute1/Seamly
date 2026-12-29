@@ -30,8 +30,10 @@ struct ScreenshotPreviewView: View {
     @State private var chromeVisible = true
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
+        // No GeometryReader/fixed frame: that pinned the preview to the
+        // safe-area rect, so ignoresSafeArea could not expand the image
+        // edge-to-edge and black bands showed top/bottom on device.
+        ZStack {
                 Color.black.ignoresSafeArea()
                 TabView(selection: $index) {
                     ForEach(assets.indices, id: \.self) { page in
@@ -48,8 +50,7 @@ struct ScreenshotPreviewView: View {
                 .scrollDisabled(zoomed)
                 .onChange(of: index) { _, _ in zoomed = false }
                 .ignoresSafeArea()
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -81,7 +82,6 @@ struct ScreenshotPreviewView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
-        }
         .statusBarHidden(true)
         .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
@@ -103,7 +103,7 @@ private struct ScreenshotPage: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            Color.black.ignoresSafeArea()
             if let displayed = image ?? thumbnail {
                 PhotoScrollView(image: displayed, fillScreen: true, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
             } else if failed {
@@ -140,13 +140,14 @@ struct StitchedResultPreviewView: View {
     @State private var alertText: String?
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                Color.black.ignoresSafeArea()
-                PhotoScrollView(image: image, onSingleTap: toggleChrome)
-                    .ignoresSafeArea()
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+        // Edge-to-edge: no GeometryReader/fixed safe-area frame (see
+        // ScreenshotPreviewView), image fills the whole screen and the
+        // clear-glass chrome floats over it.
+        ZStack {
+            Color.black.ignoresSafeArea()
+            PhotoScrollView(image: image, onSingleTap: toggleChrome)
+                .ignoresSafeArea()
+        }
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -202,7 +203,6 @@ struct StitchedResultPreviewView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
-        }
         .statusBarHidden(true)
         .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
@@ -232,7 +232,9 @@ struct StitchedResultPreviewView: View {
     }
 }
 
-private struct ResultToolbarLabel: View {
+/// Clear liquid-glass toolbar label shared by the result preview and the
+/// history detail bottom bar (no dark/black capsule background).
+struct ResultToolbarLabel: View {
     let title: String
     let icon: String
     var body: some View {
@@ -265,20 +267,21 @@ struct ZoomablePhotoPreview: View {
     @State private var chromeVisible = true
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                Color.black.ignoresSafeArea()
-                if let image {
-                    PhotoScrollView(image: image, onSingleTap: toggleChrome)
-                        .ignoresSafeArea()
-                } else if failed {
-                    ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
-                        .foregroundStyle(.white)
-                } else {
-                    ProgressView().tint(.white).controlSize(.large)
-                }
+        // Edge-to-edge: no GeometryReader/fixed safe-area frame (see
+        // ScreenshotPreviewView), image fills the whole screen and the
+        // clear-glass chrome floats over it.
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let image {
+                PhotoScrollView(image: image, onSingleTap: toggleChrome)
+                    .ignoresSafeArea()
+            } else if failed {
+                ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
+                    .foregroundStyle(.white)
+            } else {
+                ProgressView().tint(.white).controlSize(.large)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -299,7 +302,6 @@ struct ZoomablePhotoPreview: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-        }
         .statusBarHidden(true)
         .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
@@ -434,9 +436,14 @@ private final class PhotoViewport: UIScrollView {
         }
         contentSize = photo.frame.size
         centerPhoto()
-        // Centre the fill crop so both cropped edges share the overflow.
-        contentOffset = CGPoint(x: max(-contentInset.left, (contentSize.width - bounds.width) / 2),
-                                y: max(-contentInset.top, (contentSize.height - bounds.height) / 2))
+        if fillScreen {
+            // Centre the fill crop so both cropped edges share the overflow.
+            contentOffset = CGPoint(x: max(-contentInset.left, (contentSize.width - bounds.width) / 2),
+                                    y: max(-contentInset.top, (contentSize.height - bounds.height) / 2))
+        } else {
+            // Long image: start at the very top, scroll down to read.
+            contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+        }
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

@@ -132,26 +132,24 @@ private struct HistoryDetailView: View {
         ZStack(alignment: .bottom) {
             ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path),
                                  title: "拼接长图", onClose: onClose)
+            // Clear liquid-glass capsules, same as the result preview
+            // toolbar. No dark/black capsule background.
             HStack(spacing: 10) {
                 Button { Task { await save() } } label: {
-                    Label("保存到照片", systemImage: "arrow.down.to.line")
-                        .frame(maxWidth: .infinity, minHeight: 46)
+                    ResultToolbarLabel(title: "保存到照片", icon: "arrow.down.to.line")
                 }
+                .buttonStyle(.plain)
                 ShareLink(item: record.url) {
-                    Label("分享", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 46)
+                    ResultToolbarLabel(title: "分享", icon: "square.and.arrow.up")
                 }
+                .buttonStyle(.plain)
                 Button(role: .destructive) { confirmDelete = true } label: {
-                    Image(systemName: "trash").frame(width: 52, height: 46)
+                    ResultToolbarLabel(title: "删除", icon: "trash")
                 }
+                .buttonStyle(.plain)
             }
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.black.opacity(0.55), in: Capsule())
-            .padding(.horizontal, 16)
-            .padding(.bottom, 18)
+            .padding(.bottom, 34)
         }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: onDelete)
