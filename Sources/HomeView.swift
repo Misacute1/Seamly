@@ -659,28 +659,6 @@ struct HomeView: View {
         .allowsHitTesting(false)
     }
 
-    private func startRecentBatch() {
-        // Synchronous feedback first: a tap must never look dead, even if
-        // Photos later hangs or fails.
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        if isWorking {
-            alertTitle = "正在处理"
-            alertText = stage.isEmpty ? "正在合成，请稍等。" : stage
-            return
-        }
-        guard batch.assets.count >= 2 else {
-            alertTitle = "还没有可合成的截图"
-            alertText = "最近一批少于 2 张，请刷新识别或手动选图。"
-            return
-        }
-        let snapshot = batch.assets
-        lastAction = .batch
-        isWorking = true
-        progress = 0.05
-        stage = "读取最近截图…"
-        Task { await stitchRecentBatch(snapshot: snapshot) }
-    }
-
     private func stitchRecentBatch(snapshot: [PHAsset]? = nil) async {
         if !isWorking {
             lastAction = .batch

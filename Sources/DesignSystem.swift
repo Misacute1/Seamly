@@ -3,7 +3,6 @@ import SwiftUI
 enum SeamStyle {
     static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
     static let ink = Color(white: 0.10)
-    static let secondaryInk = Color(white: 0.43)
     static let canvas = Color.white
 }
 
