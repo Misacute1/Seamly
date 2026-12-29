@@ -8,12 +8,12 @@
 
 原图画质 · 无缝对齐 · 无广告 · 无水印 · 全部本机处理
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.0%20(build%2041)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.0)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.0%20(build%2041)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.1)
 [![系统](https://img.shields.io/badge/iOS-26.0%2B-9fd0f2?style=flat-square)](#安装)
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
 
-[下载正式版 Seamly.ipa](https://github.com/Misacute1/Seamly/releases/download/v2.0/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
+[下载正式版 Seamly.ipa](https://github.com/Misacute1/Seamly/releases/download/v2.1/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
 
 </div>
 
@@ -48,6 +48,13 @@ Seamly 会自动找到你最近截的一批截图，识别相邻两张之间重�
 | Gnoix 容器 | 把 IPA 导入 Gnoix 的沙盒容器运行，不占自签名额。 |
 
 首次打开请允许**照片权限**：一键同批靠它找最近的截图，保存长图也需要它。拒绝授权时仍可手动选图拼接。
+
+
+## 2.1 更新
+
+- 首页底部 GitHub / QQ 两个跳转按钮
+- 「最近一批」选取 + 橡皮擦：长按图片或点「选取」多选，点橡皮擦快速清除选中；点击仍为全屏预览
+- 包体压缩：IPA 从约 2.9 MB 压到约 1.5 MB
 
 ## 使用说明
 
