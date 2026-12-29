@@ -33,24 +33,34 @@ struct ScreenshotPreviewView: View {
         // No GeometryReader/fixed frame: that pinned the preview to the
         // safe-area rect, so ignoresSafeArea could not expand the image
         // edge-to-edge and black bands showed top/bottom on device.
-        ZStack {
-                Color.black.ignoresSafeArea()
-                TabView(selection: $index) {
-                    ForEach(assets.indices, id: \.self) { page in
-                        ScreenshotPage(asset: assets[page],
-                                       thumbnail: thumbnails[assets[page].localIdentifier],
-                                       active: page == index,
-                                       onSingleTap: toggleChrome) { isZoomed in
-                            if page == index { zoomed = isZoomed }
-                        }
-                        .tag(page)
+        // True fullscreen: paging ScrollView, not TabView. On iOS 26 the
+        // page-style TabView insets each page as a rounded card with black
+        // bands around it, which is exactly the not-fullscreen look seen
+        // on device. ScrollView paging pages are exactly container-sized
+        // and bleed to every screen edge.
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(assets.indices, id: \.self) { page in
+                    ScreenshotPage(asset: assets[page],
+                                   thumbnail: thumbnails[assets[page].localIdentifier],
+                                   active: page == index,
+                                   onSingleTap: toggleChrome) { isZoomed in
+                        if page == index { zoomed = isZoomed }
                     }
+                    .containerRelativeFrame([.horizontal, .vertical])
+                    .id(page)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .scrollDisabled(zoomed)
-                .onChange(of: index) { _, _ in zoomed = false }
-                .ignoresSafeArea()
+            }
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: Binding(get: { index }, set: { if let v = $0 { index = v } }))
+        .scrollIndicators(.hidden)
+        .scrollDisabled(zoomed)
+        .onChange(of: index) { _, _ in zoomed = false }
+        .background(Color.black)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.all)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -85,6 +95,7 @@ struct ScreenshotPreviewView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
+        .presentationBackground(Color.black)
     }
 
     private func toggleChrome() {
@@ -106,6 +117,8 @@ private struct ScreenshotPage: View {
             Color.black.ignoresSafeArea()
             if let displayed = image ?? thumbnail {
                 PhotoScrollView(image: displayed, fillScreen: true, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(.all)
             } else if failed {
                 ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
                     .foregroundStyle(.white)
@@ -146,8 +159,11 @@ struct StitchedResultPreviewView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             PhotoScrollView(image: image, onSingleTap: toggleChrome)
-                .ignoresSafeArea()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.all)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.all)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -206,6 +222,7 @@ struct StitchedResultPreviewView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
+        .presentationBackground(Color.black)
         .alert("提示", isPresented: Binding(get: { alertText != nil }, set: { if !$0 { alertText = nil } })) {
             Button("好", role: .cancel) { alertText = nil }
         } message: { Text(alertText ?? "") }
@@ -274,7 +291,8 @@ struct ZoomablePhotoPreview: View {
             Color.black.ignoresSafeArea()
             if let image {
                 PhotoScrollView(image: image, onSingleTap: toggleChrome)
-                    .ignoresSafeArea()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(.all)
             } else if failed {
                 ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
                     .foregroundStyle(.white)
@@ -282,6 +300,8 @@ struct ZoomablePhotoPreview: View {
                 ProgressView().tint(.white).controlSize(.large)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.all)
             .overlay(alignment: .top) {
                 if chromeVisible {
                     HStack(alignment: .center) {
@@ -305,6 +325,7 @@ struct ZoomablePhotoPreview: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(chromeVisible ? .automatic : .hidden)
         .preferredColorScheme(.dark)
+        .presentationBackground(Color.black)
     }
 
     private func toggleChrome() {
