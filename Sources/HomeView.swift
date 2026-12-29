@@ -99,10 +99,17 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 17) {
             HStack {
                 HStack(spacing: 8) {
+#if SEAMLY_PLUGIN
+                    Image(systemName: "rectangle.stack.fill")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(SeamStyle.blue)
+                        .frame(width: 34, height: 34)
+#else
                     Image("BrandIcon")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 34, height: 34)
+#endif
                     Text("Seamly").font(.system(size: 20, weight: .bold))
                 }
                 .foregroundStyle(SeamStyle.ink)
@@ -469,7 +476,11 @@ struct HomeView: View {
                     Text("JPG").tag("JPG")
                 }
                 Section {
+#if SEAMLY_PLUGIN
+                    LabeledContent("当前版本", value: "2.1 插件版")
+#else
                     LabeledContent("当前版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知")
+#endif
                 }
             }
             .scrollContentBackground(.hidden)
