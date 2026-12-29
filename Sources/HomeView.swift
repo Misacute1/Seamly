@@ -485,7 +485,7 @@ struct HomeView: View {
                 }
                 Section {
 #if SEAMLY_PLUGIN
-                    LabeledContent("当前版本", value: "2.1 插件版")
+                    LabeledContent("当前版本", value: "2.2 插件版")
 #else
                     LabeledContent("当前版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知")
 #endif
