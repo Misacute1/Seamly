@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Sources/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="168" alt="Seamly 图标">
+<img src="Sources/Assets.xcassets/BrandIcon.imageset/brand-transparent.png" width="160" alt="Seamly 图标">
 
 # Seamly
 
