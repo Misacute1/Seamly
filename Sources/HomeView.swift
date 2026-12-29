@@ -145,18 +145,30 @@ struct HomeView: View {
                     }
                 }
                 Spacer()
-                Button { Task { await batch.refresh() } } label: {
-                    Group {
-                        if batch.isLoading { ProgressView() }
-                        else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
+                HStack(spacing: 10) {
+                    Button { Task { await batch.refresh() } } label: {
+                        Group {
+                            if batch.isLoading { ProgressView() }
+                            else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
+                        }
+                        .foregroundStyle(SeamStyle.ink)
+                        .frame(width: 38, height: 38)
+                        .glassEffect(.regular.interactive(), in: .circle)
                     }
-                    .foregroundStyle(SeamStyle.ink)
-                    .frame(width: 38, height: 38)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .buttonStyle(.plain)
+                    .disabled(batch.isLoading || isWorking)
+                    .accessibilityLabel("重新识别")
+                    Button { clearAll() } label: {
+                        Image(systemName: "eraser")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(SeamStyle.ink)
+                            .frame(width: 38, height: 38)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+                    .accessibilityLabel("清除当前批次")
                 }
-                .buttonStyle(.plain)
-                .disabled(batch.isLoading || isWorking)
-                .accessibilityLabel("重新识别")
             }
 
             if batch.assets.count >= 2 {
@@ -232,6 +244,21 @@ struct HomeView: View {
         }
         .padding(18)
         .seamCard(radius: 28)
+    }
+
+    private func clearAll() {
+        batch.clear()
+        manualSelection = []
+        manualSignature = ""
+        resultImage = nil
+        resultURL = nil
+        resultSize = ""
+        sourceImages = []
+        seamShifts = []
+        seamOriginalShifts = []
+        seamDetail = ""
+        showSeamDetail = false
+        lastAction = nil
     }
 
     private func thumbnailWidth(for asset: PHAsset) -> CGFloat {
