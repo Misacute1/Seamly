@@ -54,7 +54,7 @@ final class ScreenshotBatchStore: ObservableObject {
             var index = start + 1
             while index < assets.count && group.count < 20 {
                 guard let previous = group.last?.creationDate, let current = assets[index].creationDate,
-                      previous.timeIntervalSince(current) <= 180,
+                      previous.timeIntervalSince(current) <= 60,
                       assets[index].pixelWidth == group[0].pixelWidth,
                       assets[index].pixelHeight == group[0].pixelHeight else { break }
                 group.append(assets[index])
