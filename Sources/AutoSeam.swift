@@ -29,7 +29,9 @@ enum AutoSeamService {
                 PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
             }
         }
-        let message = "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
+        let message = seamed.usedCount < count
+            ? "已自动折断不连续截图，拼接连续段 \(seamed.usedCount) / \(count) 张，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
+            : "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
         await notify(title: "Seamly 拼接完成", body: message)
         return message
     }

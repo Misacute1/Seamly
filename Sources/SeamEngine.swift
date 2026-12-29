@@ -6,7 +6,7 @@ enum SeamInputError: LocalizedError {
     case mismatchedDimensions
     case unreadableImage
     case noReliableOverlap(Int)
-    case outputTooLarge
+    case outputTooLarge(Int, Int, Int)
     case renderFailed
 
     var errorDescription: String? {
@@ -15,7 +15,8 @@ enum SeamInputError: LocalizedError {
         case .mismatchedDimensions: return "截图尺寸不一致，请选择同一台设备的截图。"
         case .unreadableImage: return "有一张截图读取失败，请重新选择后再试。"
         case .noReliableOverlap(let index): return "第 \(index) 张与第 \(index + 1) 张没有找到可靠重叠。请检查顺序，并保留几行相同内容。"
-        case .outputTooLarge: return "合成长图会占用过多内存，请减少截图张数后再试。"
+        case .outputTooLarge(let width, let height, let count):
+            return "\(count) 张截图合成后长图为 \(width)×\(height)，超过单张长图上限。请分两批拼接，或减少张数后再试。"
         case .renderFailed: return "生成长图失败，请重试。"
         }
     }
@@ -24,6 +25,11 @@ enum SeamInputError: LocalizedError {
 struct SeamResult {
     let image: CGImage
     let shifts: [Int]
+    /// Range of input images actually stitched. When the batch contains a
+    /// discontinuity, combine auto-breaks at the unreliable seam and only
+    /// stitches one continuous segment; this range says which one.
+    var usedRange: Range<Int> = 0..<0
+    var usedCount: Int { usedRange.count }
 }
 
 enum SeamEngine {
@@ -37,15 +43,41 @@ enum SeamEngine {
 
         var shifts: [Int] = []
         if align {
-            let signatures = try images.map { image -> Signature in
-                guard let signature = signature(image) else { throw SeamInputError.renderFailed }
-                return signature
-            }
+            // Stream signatures pairwise: only the previous signature stays
+            // in memory, so a 15-20 shot batch does not retain every
+            // signature (and its edge map) for the whole combine.
+            guard var previous = signature(images[0]) else { throw SeamInputError.renderFailed }
+            // Auto-break: a pair with no reliable overlap is a discontinuity
+            // (unrelated screenshot mixed into the batch), not a failure.
+            // Split into continuous segments and stitch the most recent
+            // segment with at least two shots instead of hard-failing.
+            var segments: [(range: Range<Int>, shifts: [Int])] = []
+            var segmentStart = 0
+            var segmentShifts: [Int] = []
+            var firstBreak: Int? = nil
             for index in 1..<images.count {
-                guard let shift = estimateShift(signatures[index - 1], signatures[index]) else {
-                    throw SeamInputError.noReliableOverlap(index)
+                guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
+                if let shift = estimateShift(previous, current) {
+                    segmentShifts.append(shift)
+                } else {
+                    if firstBreak == nil { firstBreak = index }
+                    segments.append((segmentStart..<index, segmentShifts))
+                    segmentStart = index
+                    segmentShifts = []
                 }
-                shifts.append(shift)
+                previous = current
+            }
+            segments.append((segmentStart..<images.count, segmentShifts))
+            if segments.count == 1 {
+                shifts = segments[0].shifts
+            } else {
+                let usable = segments.filter { $0.range.count >= 2 }
+                guard let chosen = usable.last ?? usable.max(by: { $0.range.count < $1.range.count }) else {
+                    throw SeamInputError.noReliableOverlap(firstBreak ?? 1)
+                }
+                var result = try render(Array(images[chosen.range]), shifts: chosen.shifts)
+                result.usedRange = chosen.range
+                return result
             }
         } else {
             // With alignment off, stack whole screenshots instead of guessing
@@ -53,7 +85,9 @@ enum SeamEngine {
             shifts = Array(repeating: height, count: images.count - 1)
         }
 
-        return try render(images, shifts: shifts)
+        var result = try render(images, shifts: shifts)
+        result.usedRange = 0..<images.count
+        return result
     }
 
     static func render(_ images: [CGImage], shifts: [Int]) throws -> SeamResult {
@@ -63,7 +97,7 @@ enum SeamEngine {
         for shift in shifts { offsets.append(offsets.last! + shift) }
         let outputHeight = offsets.last! + height
         guard outputHeight > 0, Int64(width) * Int64(outputHeight) <= 80_000_000 else {
-            throw SeamInputError.outputTooLarge
+            throw SeamInputError.outputTooLarge(width, outputHeight, images.count)
         }
         guard let context = CGContext(data: nil, width: width, height: outputHeight,
                                       bitsPerComponent: 8, bytesPerRow: 0,
@@ -286,28 +320,40 @@ enum SeamEngine {
         let lo = bars.top
         let hi = min(overlap, height - bars.bottom, height - bars.bottom - shift)
         guard hi - lo >= max(48, height / 32) else { return nil }
-        var total = 0.0
-        var weightSum = 0.0
+        // Integer form of the same score (exact algebra, no per-pixel
+        // Double math or bounds checks): with e = min(edge, 64),
+        // value = sum((10*tone + 7*gradient) * (16 + e)) / (10 * sum(16 + e)).
+        // The coarse search runs this over ~1400 shifts per pair, so the
+        // inner loop is the hot path for large batches.
+        var total: Int64 = 0
+        var weightSum: Int64 = 0
         var detail = 0
         var samples = 0
-        for y in stride(from: lo, to: hi, by: rowStep) {
-            let aRow = (y + shift) * a.width
-            let bRow = y * b.width
-            for x in 0..<a.width {
-                let ai = aRow + x
-                let bi = bRow + x
-                let edge = max(Int(a.edges[ai]), Int(b.edges[bi]))
-                if edge > 16 { detail += 1 }
-                samples += 1
-                let weight = 1.0 + Double(min(edge, 64)) / 16.0
-                let tone = min(48, abs(Int(a.gray[ai]) - Int(b.gray[bi])))
-                let gradient = min(48, abs(Int(a.edges[ai]) - Int(b.edges[bi])))
-                total += (Double(tone) + 0.7 * Double(gradient)) * weight
-                weightSum += weight
+        a.gray.withUnsafeBufferPointer { aGray in
+        b.gray.withUnsafeBufferPointer { bGray in
+        a.edges.withUnsafeBufferPointer { aEdges in
+        b.edges.withUnsafeBufferPointer { bEdges in
+            for y in stride(from: lo, to: hi, by: rowStep) {
+                let aRow = (y + shift) * a.width
+                let bRow = y * b.width
+                for x in 0..<a.width {
+                    let ai = aRow + x
+                    let bi = bRow + x
+                    let aEdge = Int(aEdges[ai])
+                    let bEdge = Int(bEdges[bi])
+                    let edge = max(aEdge, bEdge)
+                    if edge > 16 { detail += 1 }
+                    samples += 1
+                    let weight = Int64(16 + min(edge, 64))
+                    let tone = min(48, abs(Int(aGray[ai]) - Int(bGray[bi])))
+                    let gradient = min(48, abs(aEdge - bEdge))
+                    total += Int64(10 * tone + 7 * gradient) * weight
+                    weightSum += weight
+                }
             }
-        }
+        }}}}
         guard weightSum > 0, samples > 0 else { return nil }
-        return MatchScore(value: total / weightSum,
+        return MatchScore(value: Double(total) / (10.0 * Double(weightSum)),
                           detailRatio: Double(detail) / Double(samples),
                           bandHeight: hi - lo)
     }
