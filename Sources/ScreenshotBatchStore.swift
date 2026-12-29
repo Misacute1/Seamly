@@ -83,6 +83,12 @@ final class ScreenshotBatchStore: ObservableObject {
         }
     }
 
+    func clear() {
+        refreshGeneration += 1
+        assets = []
+        thumbnails = [:]
+    }
+
     func remove(at index: Int) {
         guard assets.indices.contains(index) else { return }
         let removed = assets.remove(at: index)
