@@ -8,7 +8,7 @@
 
 原图画质 · 无缝对齐 · 无广告 · 无水印 · 全部本机处理
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.1%20(build%2048)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.1)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.1%20(build%2049)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.1)
 [![系统](https://img.shields.io/badge/iOS-26.0%2B-9fd0f2?style=flat-square)](#安装)
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
@@ -26,7 +26,7 @@ Seamly 会自动找到你最近截的一批截图，识别相邻两张之间重�
 
 |  |  |
 | :--- | :--- |
-| **一键同批拼接** | 自动识别最近一批截图（相邻间隔 180 秒内、尺寸一致，2–20 张），点一下直接合成，不用逐张挑。 |
+| **一键同批拼接** | 自动识别最近一批截图（相邻间隔 60 秒（一分钟）内、尺寸一致，2–20 张），点一下直接合成，不用逐张挑。 |
 | **重叠自动对齐** | 灰度 + 边缘双通道匹配，自动排除状态栏、顶栏、底栏等固定区域；浅色列表、深色界面、重复行内容都能可靠找重叠。 |
 | **拼错了会拒绝** | 顺序不对、没有可靠重叠时明确报错，不会硬拼出一张错位的图。 |
 | **原图画质输出** | 按原图像素拼接，支持 PNG / JPG 输出切换，不压缩、不加水印。 |
@@ -162,7 +162,7 @@ Seamly 自签装到桌面后，打开「快捷指令」App，新建快捷指令�
 <details>
 <summary><b>一键同批没找到我的截图？</b></summary>
 
-确认已给照片权限；同批要求相邻截图间隔在 180 秒内且尺寸一致，隔太久或混了别的尺寸会被分开，这时用手动选图。
+确认已给照片权限；同批要求相邻截图间隔在 60 秒（一分钟）内且尺寸一致，隔太久或混了别的尺寸会被分开，这时用手动选图。
 
 </details>
 
@@ -198,7 +198,7 @@ Seamly 自签装到桌面后，打开「快捷指令」App，新建快捷指令�
 
 ## 版本说明
 
-**2.1 正式版（build 48）**
+**2.1 正式版（build 49）**
 
 - 正式更名 **Seamly**，Bundle ID `com.seamly.yeye`，全新白底蓝白液态玻璃图标。
 
