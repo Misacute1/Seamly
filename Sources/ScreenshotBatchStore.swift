@@ -20,6 +20,25 @@ final class ScreenshotBatchStore: ObservableObject {
 
     private var refreshGeneration = 0
 
+    /// Persistent exclusion list: screenshots erased with the eraser must
+    /// not come back on auto-refresh / foreground rescan. Stored by
+    /// PHAsset localIdentifier in UserDefaults (capped, oldest dropped).
+    /// Manual selection via PhotosPicker is unaffected.
+    private static let excludedKey = "seamly.excludedScreenshotIDs"
+    private var excludedIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? []) }
+        set {
+            var list = Array(newValue)
+            if list.count > 500 { list = Array(list.suffix(500)) }
+            UserDefaults.standard.set(list, forKey: Self.excludedKey)
+        }
+    }
+
+    private func exclude(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        excludedIDs = excludedIDs.union(ids)
+    }
+
     func refresh() async {
         guard !isLoading else { return }
         refreshGeneration += 1
@@ -41,7 +60,10 @@ final class ScreenshotBatchStore: ObservableObject {
         options.fetchLimit = 120
         let fetched = PHAsset.fetchAssets(with: options)
         var newestFirst: [PHAsset] = []
-        fetched.enumerateObjects { asset, _, _ in newestFirst.append(asset) }
+        let excluded = excludedIDs
+        fetched.enumerateObjects { asset, _, _ in
+            if !excluded.contains(asset.localIdentifier) { newestFirst.append(asset) }
+        }
         guard generation == refreshGeneration else { return }
         assets = Self.newestBatch(from: newestFirst)
         thumbnails = [:]
@@ -84,6 +106,7 @@ final class ScreenshotBatchStore: ObservableObject {
     }
 
     func clear() {
+        exclude(Set(assets.map(\.localIdentifier)))
         refreshGeneration += 1
         assets = []
         thumbnails = [:]
@@ -92,11 +115,13 @@ final class ScreenshotBatchStore: ObservableObject {
     func remove(at index: Int) {
         guard assets.indices.contains(index) else { return }
         let removed = assets.remove(at: index)
+        exclude([removed.localIdentifier])
         thumbnails[removed.localIdentifier] = nil
     }
 
     func remove(ids: Set<String>) {
         guard !ids.isEmpty else { return }
+        exclude(ids)
         assets.removeAll { ids.contains($0.localIdentifier) }
         for id in ids { thumbnails[id] = nil }
     }
