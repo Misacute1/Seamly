@@ -8,7 +8,7 @@
 
 原图画质 · 无缝对齐 · 无广告 · 无水印 · 全部本机处理
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.1%20(build%2047)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.1)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.1%20(build%2048)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.1)
 [![系统](https://img.shields.io/badge/iOS-26.0%2B-9fd0f2?style=flat-square)](#安装)
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
@@ -55,6 +55,13 @@ Seamly 会自动找到你最近截的一批截图，识别相邻两张之间重�
 - 首页底部 GitHub / QQ 两个跳转按钮
 - 「最近一批」选取 + 橡皮擦：长按图片或点「选取」多选，点橡皮擦快速清除选中；点击仍为全屏预览
 - 包体压缩：IPA 从约 2.9 MB 压到约 1.5 MB
+
+
+### Seal 签名安装（原生安装）
+
+用 Seal 签名安装 Seamly.ipa 后是原生安装：快捷指令里可直接搜「拼接最近截图」动作（AppIntent，不打开 App 直接拼好存相册），也可新建快捷指令用「URL」+「打开 URL」拉起 `seamly://auto-stitch` 自动拼接，再绑控制中心。
+
+Gnoix / LiveContainer 容器安装则用容器地址：`gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g=`
 
 ## 使用说明
 
@@ -191,7 +198,7 @@ Seamly 自签装到桌面后，打开「快捷指令」App，新建快捷指令�
 
 ## 版本说明
 
-**2.1 正式版（build 47）**
+**2.1 正式版（build 48）**
 
 - 正式更名 **Seamly**，Bundle ID `com.seamly.yeye`，全新白底蓝白液态玻璃图标。
 
