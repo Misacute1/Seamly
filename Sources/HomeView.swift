@@ -736,12 +736,14 @@ struct HomeView: View {
             throw SeamInputError.renderFailed
         }
         let url = try SeamHistory.save(data, fileExtension: outputType.lowercased())
-        sourceImages = images
+        sourceImages = Array(images[seamed.usedRange])
         seamShifts = seamed.shifts.map(Double.init)
         seamOriginalShifts = seamShifts
         resultImage = uiImage
         resultURL = url
-        resultSize = "\(seamed.image.width) × \(seamed.image.height) · \(images.count) 张"
+        resultSize = seamed.usedCount < images.count
+            ? "\(seamed.image.width) × \(seamed.image.height) · 已自动折断，拼连续段 \(seamed.usedCount) / \(images.count) 张"
+            : "\(seamed.image.width) × \(seamed.image.height) · \(images.count) 张"
         seamDetail = seamed.shifts.map(String.init).joined(separator: " ")
         showSeamDetail = false
         progress = 1
