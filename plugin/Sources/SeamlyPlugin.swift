@@ -33,7 +33,17 @@ final class SeamlyModule: GnoixModule {
     func makeRootView(context: GnoixModuleContext) -> AnyView {
         AnyView(
             HomeView()
+                .environment(\.colorScheme, .light)
                 .preferredColorScheme(.light)
         )
     }
+}
+
+/// Resources embedded in SeamlyPlugin.framework (copied by plugin/build.sh).
+enum SeamlyPluginResources {
+    static let brandIcon: UIImage? = {
+        let bundle = Bundle(for: SeamlyPluginEntry.self)
+        guard let url = bundle.url(forResource: "brand-transparent", withExtension: "png") else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }()
 }

@@ -49,7 +49,7 @@ struct HomeView: View {
                         toolsPanel
                         Text("连续截图时保留几行重叠内容，拼接会更准确。")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(SeamStyle.secondaryInk)
                             .padding(.horizontal, 4)
                         bottomLinks
                     }
@@ -60,6 +60,7 @@ struct HomeView: View {
                 .scrollIndicators(.hidden)
                 if isWorking { progressOverlay }
             }
+            .environment(\.colorScheme, .light)
             .toolbar(.hidden, for: .navigationBar)
             .task { await batch.refresh() }
             .onChange(of: scenePhase) { _, phase in
@@ -100,10 +101,17 @@ struct HomeView: View {
             HStack {
                 HStack(spacing: 8) {
 #if SEAMLY_PLUGIN
-                    Image(systemName: "rectangle.stack.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(SeamStyle.blue)
-                        .frame(width: 34, height: 34)
+                    if let brand = SeamlyPluginResources.brandIcon {
+                        Image(uiImage: brand)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 34, height: 34)
+                    } else {
+                        Image(systemName: "rectangle.stack.fill")
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(SeamStyle.blue)
+                            .frame(width: 34, height: 34)
+                    }
 #else
                     Image("BrandIcon")
                         .resizable()
@@ -119,7 +127,7 @@ struct HomeView: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(SeamStyle.ink)
                         .frame(width: 44, height: 44)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .circle)
                         .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
@@ -132,7 +140,7 @@ struct HomeView: View {
                     .foregroundStyle(SeamStyle.ink)
                 Text("识别连续截图，合成为一张长图")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SeamStyle.secondaryInk)
             }
         }
     }
@@ -146,15 +154,15 @@ struct HomeView: View {
                         if batch.assets.count >= 2 {
                             Text("\(batch.assets.count) 张")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(SeamStyle.secondaryInk)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(Color(white: 0.95), in: Capsule())
                         }
                     }
                     if batch.assets.count >= 2 {
-                        Text(batch.dateRange).font(.caption).foregroundStyle(.secondary)
+                        Text(batch.dateRange).font(.caption).foregroundStyle(SeamStyle.secondaryInk)
                     } else {
-                        Text("自动从相册识别").font(.caption).foregroundStyle(.secondary)
+                        Text("自动从相册识别").font(.caption).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 Spacer()
@@ -169,8 +177,8 @@ struct HomeView: View {
                         .foregroundStyle(isSelecting ? Color.white : SeamStyle.ink)
                         .padding(.horizontal, 14)
                         .frame(height: 38)
-                        .background(isSelecting ? Color.accentColor : Color.clear, in: Capsule())
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .background(isSelecting ? SeamStyle.blue : Color.clear, in: Capsule())
+                        .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking || batch.assets.isEmpty)
@@ -181,7 +189,7 @@ struct HomeView: View {
                             .foregroundStyle(selectedIDs.isEmpty ? SeamStyle.ink : Color.white)
                             .frame(width: 38, height: 38)
                             .background(selectedIDs.isEmpty ? Color.clear : Color.red, in: Circle())
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking)
@@ -214,14 +222,14 @@ struct HomeView: View {
                                     .overlay {
                                         if selectedIDs.contains(asset.localIdentifier) {
                                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .strokeBorder(Color.accentColor, lineWidth: 3)
+                                                .strokeBorder(SeamStyle.blue, lineWidth: 3)
                                         }
                                     }
                                     .overlay(alignment: .topTrailing) {
                                         if isSelecting {
                                             Image(systemName: selectedIDs.contains(asset.localIdentifier) ? "checkmark.circle.fill" : "circle")
                                                 .font(.system(size: 24, weight: .semibold))
-                                                .foregroundStyle(selectedIDs.contains(asset.localIdentifier) ? Color.accentColor : Color.white)
+                                                .foregroundStyle(selectedIDs.contains(asset.localIdentifier) ? SeamStyle.blue : Color.white)
                                                 .background(Circle().fill(Color.black.opacity(0.25)))
                                                 .padding(6)
                                         }
@@ -241,7 +249,7 @@ struct HomeView: View {
                                 .accessibilityLabel(isSelecting ? "选取第 \(index + 1) 张截图" : "查看第 \(index + 1) 张截图")
                                 Text("\(index + 1)")
                                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(SeamStyle.secondaryInk)
                             }
                         }
                     }
@@ -258,7 +266,7 @@ struct HomeView: View {
                     Label("需要相册权限", systemImage: "photo.badge.exclamationmark")
                         .font(.headline)
                     Text("允许读取照片后，就能自动找出最近一批截图。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(SeamStyle.secondaryInk)
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } label: {
@@ -272,12 +280,12 @@ struct HomeView: View {
                         .font(.system(size: 25, weight: .light))
                         .foregroundStyle(SeamStyle.ink)
                         .frame(width: 52, height: 52)
-                        .glassEffect(.regular, in: .circle)
+                        .glassEffect(.regular.tint(Color.white.opacity(0.72)), in: .circle)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
                             .font(.system(size: 16, weight: .semibold))
                         Text("连续截几张屏幕，回来后自动识别")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -351,7 +359,7 @@ struct HomeView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(SeamStyle.blue)
                                 .frame(width: 34, height: 34)
-                                .glassEffect(.regular.interactive(), in: .circle)
+                                .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .circle)
                                 .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
                                 .contentShape(Circle())
                         }
@@ -385,7 +393,7 @@ struct HomeView: View {
             if showSeamDetail {
                 if seamShifts.isEmpty {
                     Text("先拼接一次截图，这里就能拖动滑杆调整接缝。")
-                        .font(.system(size: 15)).foregroundStyle(.secondary)
+                        .font(.system(size: 15)).foregroundStyle(SeamStyle.secondaryInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                         .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -423,11 +431,11 @@ struct HomeView: View {
                     Text("GitHub").font(.system(size: 16, weight: .semibold))
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(SeamStyle.tertiaryInk)
                 }
                 .foregroundStyle(SeamStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .capsule)
                 .overlay(Capsule().strokeBorder(.black.opacity(0.10), lineWidth: 1))
                 .contentShape(Capsule())
             }
@@ -447,11 +455,11 @@ struct HomeView: View {
                     Text("QQ").font(.system(size: 16, weight: .semibold))
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(SeamStyle.tertiaryInk)
                 }
                 .foregroundStyle(SeamStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .capsule)
                 .overlay(Capsule().strokeBorder(.black.opacity(0.10), lineWidth: 1))
                 .contentShape(Capsule())
             }
@@ -467,7 +475,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("自动对齐重叠内容")
                         Text("识别相邻截图的相同区域，减少错位")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 .tint(SeamStyle.blue)
@@ -502,7 +510,7 @@ struct HomeView: View {
             HStack {
                 Text("拼接完成").font(.system(size: 20, weight: .semibold))
                 Spacer()
-                Text(resultSize).font(.caption).foregroundStyle(.secondary)
+                Text(resultSize).font(.caption).foregroundStyle(SeamStyle.secondaryInk)
             }
             ZStack(alignment: .topTrailing) {
                 ScrollView(.vertical) {
@@ -574,7 +582,7 @@ struct HomeView: View {
                 }
             }
             Text("拖动滑杆或点加减微调，预览实时更新，保存与分享使用调整后的结果。")
-                .font(.system(size: 14)).foregroundStyle(.secondary)
+                .font(.system(size: 14)).foregroundStyle(SeamStyle.secondaryInk)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -587,10 +595,10 @@ struct HomeView: View {
             Text("一键自动拼接").font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
             Text("Seal / 原生安装").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
             Text("Seal 签名是原生安装，快捷指令里可直接搜「拼接最近截图」动作，也可用下面地址拉起自动拼。")
-                .font(.system(size: 14)).foregroundStyle(.secondary)
+                .font(.system(size: 14)).foregroundStyle(SeamStyle.secondaryInk)
             Text("seamly://auto-stitch")
                 .font(.system(size: 13).monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SeamStyle.secondaryInk)
                 .textSelection(.enabled)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -606,7 +614,7 @@ struct HomeView: View {
             Text("Gnoix 容器").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
             Text("gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g=")
                 .font(.system(size: 13).monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SeamStyle.secondaryInk)
                 .textSelection(.enabled)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -625,7 +633,7 @@ struct HomeView: View {
                 Text("3. 再添加「打开 URL」动作").font(.system(size: 15))
                 Text("4. 把这个快捷指令绑到控制中心，点一下自动拼接最近截图").font(.system(size: 15))
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(SeamStyle.secondaryInk)
             Button {
                 if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
             } label: {
@@ -683,7 +691,7 @@ struct HomeView: View {
             VStack(spacing: 14) {
                 ProgressView(value: progress).frame(width: 180).tint(SeamStyle.blue)
                 Text(stage).font(.subheadline.weight(.semibold))
-                Text("正在本机处理截图").font(.caption).foregroundStyle(.secondary)
+                Text("正在本机处理截图").font(.caption).foregroundStyle(SeamStyle.secondaryInk)
             }
             .padding(.horizontal, 28).padding(.vertical, 24)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -816,11 +824,11 @@ private struct DashboardTile: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(SeamStyle.ink)
                 .frame(width: 38, height: 38)
-                .glassEffect(.regular, in: .circle)
+                .glassEffect(.regular.tint(Color.white.opacity(0.72)), in: .circle)
             VStack(alignment: .center, spacing: 3) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(SeamStyle.ink)
                     .multilineTextAlignment(.center)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).foregroundStyle(SeamStyle.secondaryInk)
                     .multilineTextAlignment(.center)
             }
         }
@@ -828,7 +836,7 @@ private struct DashboardTile: View {
         .overlay(alignment: .topTrailing) {
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(SeamStyle.tertiaryInk)
                 .padding(12)
                 .allowsHitTesting(false)
         }
@@ -836,7 +844,7 @@ private struct DashboardTile: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             shape.fill(Color.white)
-                .glassEffect(.regular, in: shape)
+                .glassEffect(.regular.tint(Color.white.opacity(0.72)), in: shape)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

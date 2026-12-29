@@ -49,6 +49,8 @@ xcrun swiftc \
   Sources/ScreenshotBatchStore.swift \
   Sources/SeamEngine.swift
 
+cp Sources/Assets.xcassets/BrandIcon.imageset/brand-transparent.png "$OUT/pkg/SeamlyPlugin.framework/brand-transparent.png"
+
 cat > "$OUT/pkg/SeamlyPlugin.framework/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
