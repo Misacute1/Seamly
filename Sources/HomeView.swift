@@ -106,7 +106,7 @@ struct HomeView: View {
                 .accessibilityLabel("拼接历史")
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("截图拼接")
+                Text("拼图")
                     .font(.system(size: 36, weight: .bold))
                     .tracking(-1.2)
                     .foregroundStyle(SeamStyle.ink)
@@ -245,7 +245,7 @@ struct HomeView: View {
                 .buttonStyle(.plain)
                 .disabled(isWorking)
                 Button { showSettings = true } label: {
-                    DashboardTile(icon: "slider.horizontal.3", title: "拼接设置", subtitle: "对齐与格式")
+                    DashboardTile(icon: "slider.horizontal.3", title: "拼图设置", subtitle: "对齐与格式")
                 }
                 .buttonStyle(.plain)
             }
@@ -292,7 +292,7 @@ struct HomeView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.white)
-            .navigationTitle("拼接设置")
+            .navigationTitle("拼图设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
