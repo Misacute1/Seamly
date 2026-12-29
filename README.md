@@ -8,12 +8,12 @@
 
 原图画质 · 无缝对齐 · 无广告 · 无水印 · 全部本机处理
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.1%20(build%2049)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.1)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.2%20(build%2050)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.2)
 [![系统](https://img.shields.io/badge/iOS-26.0%2B-9fd0f2?style=flat-square)](#安装)
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
 
-[下载正式版 Seamly.ipa](https://github.com/Misacute1/Seamly/releases/download/v2.1/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
+[下载正式版 Seamly.ipa](https://github.com/Misacute1/Seamly/releases/download/v2.2/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
 
 </div>
 
@@ -50,6 +50,13 @@ Seamly 会自动找到你最近截的一批截图，识别相邻两张之间重�
 
 首次打开请允许**照片权限**：一键同批靠它找最近的截图，保存长图也需要它。拒绝授权时仍可手动选图拼接。
 
+
+## 2.2 更新
+
+- 拼图优化与自动断段：混入不相关截图时自动折断，只拼最近连续段
+- 同批截图间隔调整为 60 秒，超一分钟自动分批
+- 橡皮擦删除的图片刷新后不再出现
+- 包内版本对齐 2.2（build 50）
 
 ## 2.1 更新
 
@@ -199,7 +206,7 @@ Seamly 自签装到桌面后，打开「快捷指令」App，新建快捷指令�
 
 ## 版本说明
 
-**2.1 正式版（build 49）**
+**2.2 正式版（build 50）**
 
 - 正式更名 **Seamly**，Bundle ID `com.seamly.yeye`，全新白底蓝白液态玻璃图标。
 
