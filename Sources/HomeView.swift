@@ -50,6 +50,9 @@ struct HomeView: View {
                         batchPanel
                         if let resultImage { resultPanel(resultImage) }
                         toolsPanel
+#if !SEAMLY_PLUGIN
+                        recordingPanel
+#endif
                         Text("连续截图时保留几行重叠内容，拼接会更准确。")
                             .font(.footnote)
                             .foregroundStyle(SeamStyle.secondaryInk)
@@ -421,6 +424,49 @@ struct HomeView: View {
         }
     }
 
+#if !SEAMLY_PLUGIN
+    private var recordingPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("录屏拼长图").font(.system(size: 20, weight: .semibold))
+            HStack(alignment: .center, spacing: 14) {
+                BroadcastPickerButton()
+                    .frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("点左边按钮开始录屏").font(.system(size: 16, weight: .semibold))
+                    Text("切到要拼的页面慢慢往下滚，滚完点顶部红条停止，再回到 Seamly 就自动拼成长图。")
+                        .font(.system(size: 13)).foregroundStyle(SeamStyle.secondaryInk)
+                }
+                Spacer()
+            }
+            .padding(16)
+            .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private func stitchPendingRecording(_ session: RecordingStitch.PendingSession) async {
+        guard !isWorking else { return }
+        isWorking = true
+        progress = 0.1
+        stage = "读取录屏画面…"
+        defer { isWorking = false }
+        do {
+            let images = try await Task.detached(priority: .userInitiated) {
+                try RecordingStitch.loadFrames(session)
+            }.value
+            try await createSeam(images)
+            RecordingStitch.discard(session)
+            if let resultURL { await saveToPhotosSilently(resultURL) }
+        } catch {
+            // Keep the frames so reopening the app can retry; only drop
+            // sessions that can never stitch (too few usable frames).
+            if case SeamInputError.notEnoughImages = error {
+                RecordingStitch.discard(session)
+            }
+            showError(error)
+        }
+    }
+#endif
+
     private var bottomLinks: some View {
         HStack(alignment: .center, spacing: 12) {
             Button {
@@ -715,6 +761,14 @@ struct HomeView: View {
     /// soon as the app opens / returns to foreground. Same batch
     /// (same asset identifiers) is never auto-stitched twice.
     private func refreshAndMaybeAutoStitch() async {
+#if !SEAMLY_PLUGIN
+        // A finished screen recording waiting in the shared container is
+        // stitched first, whether or not open-auto-stitch is enabled.
+        if !isWorking, let session = RecordingStitch.pendingSession() {
+            await stitchPendingRecording(session)
+            return
+        }
+#endif
         await batch.refresh()
         guard autoStitchOnOpen, !isWorking, batch.assets.count >= 2 else { return }
         let signature = batch.assets.map(\.localIdentifier).joined(separator: "|")
