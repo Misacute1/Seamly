@@ -34,7 +34,8 @@ struct SeamResult {
 
 enum SeamEngine {
     static func combine(_ images: [CGImage], align: Bool,
-                        keepFirstIfBroken: Bool = true) throws -> SeamResult {
+                        keepFirstIfBroken: Bool = true,
+                        recording: Bool = false) throws -> SeamResult {
         guard images.count >= 2 else { throw SeamInputError.notEnoughImages }
         let width = images[0].width
         let height = images[0].height
@@ -63,7 +64,7 @@ enum SeamEngine {
                 // The first pair gets one relaxed retry: losing it drops
                 // the top screenshot of the whole batch (reported 3/4).
                 let shift = estimateShift(previous, current)
-                    ?? (index == 1 && keepFirstIfBroken
+                    ?? ((recording || (index == 1 && keepFirstIfBroken))
                         ? estimateShift(previous, current, relaxed: true) : nil)
                 if let shift {
                     segmentShifts.append(shift)
@@ -78,6 +79,27 @@ enum SeamEngine {
             segments.append((segmentStart..<images.count, segmentShifts))
             if segments.count == 1 {
                 shifts = segments[0].shifts
+            } else if recording {
+                // Recording frames are one continuous scroll: dropping to
+                // the longest segment loses the top of the page (reported
+                // twice: 5/9 kept, search box and first rows missing).
+                // Join every segment in order; a broken seam stacks the
+                // next frame whole, repeating at most that seam's overlap
+                // instead of losing content. A lone first frame is the
+                // picker transition, drop it.
+                var start = 0
+                if segments.first?.range == 0..<1, segments.count > 1 { start = 1 }
+                var joined: [Int] = []
+                for segment in segments[start...] {
+                    if !joined.isEmpty || (start > 0 && segment.range.lowerBound > 1) {
+                        joined.append(height)
+                    }
+                    joined.append(contentsOf: segment.shifts)
+                }
+                let range = start..<images.count
+                var result = try render(Array(images[range]), shifts: joined)
+                result.usedRange = range
+                return result
             } else {
                 let usable = segments.filter { $0.range.count >= 2 }
                 var chosen: (range: Range<Int>, shifts: [Int])? = nil
