@@ -441,9 +441,11 @@ struct HomeView: View {
             }
             .padding(16)
             .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 Text(recordingStatus.isEmpty ? recordingStatusText() : recordingStatus)
-                    .font(.system(size: 13)).foregroundStyle(SeamStyle.secondaryInk)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SeamStyle.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("检查录屏") {
                     Task { await refreshAndMaybeAutoStitch() }
@@ -457,16 +459,30 @@ struct HomeView: View {
     }
 
     private func recordingStatusText() -> String {
+        // Always say exactly where the chain stands; a silent panel left
+        // the user guessing whether recording even started. The bundle id
+        // line exposes signer rewrites (explicit-ID certificates) in a
+        // screenshot without any extra tooling.
+        let mainID = Bundle.main.bundleIdentifier ?? "?"
+        let embedded = RecordingStitch.embeddedExtensionIDs
+        if !embedded.contains(RecordingStitch.extensionBundleID) {
+            let found = embedded.isEmpty ? "无" : embedded.joined(separator: "、")
+            return "⚠️ 包里没有录屏扩展（找到：\(found)），签名时扩展被去掉了或包名被改。主包名：\(mainID)。签名要保留扩展，扩展包名须以主包名为前缀。"
+        }
         guard RecordingStitch.containerAvailable else {
-            return "共享容器不可用：签名时主软件和扩展要勾同一个 App Group。"
+            return "⚠️ 共享容器不可用：签名时主软件和扩展要勾同一个 App Group（\(RecordingStitch.appGroup)）。主包名：\(mainID)。"
         }
-        guard let info = RecordingStitch.latestSessionInfo() else {
-            return "暂无待拼接的录屏。"
+        guard let beat = RecordingStitch.heartbeat() else {
+            return "扩展还没被拉起过：点左边按钮，在系统弹窗里选「拼图录屏」开始录。录过还没这行变化，就是签名把扩展挡住了。主包名：\(mainID)。"
         }
-        if info.finished || info.age > 20 {
-            return "有录屏待拼接：\(info.frameCount) 帧，点检查录屏。"
+        if let info = RecordingStitch.latestSessionInfo() {
+            if info.finished || info.age > 20 {
+                return "有录屏待拼接：\(info.frameCount) 帧，点检查录屏。"
+            }
+            return "录屏进行中或刚停止：已录 \(info.frameCount) 帧。"
         }
-        return "录屏进行中或刚停止：已录 \(info.frameCount) 帧。"
+        let mins = max(0, Int(beat.age / 60))
+        return "扩展上次运行在 \(mins) 分钟前（阶段 \(beat.stage)，\(beat.frames) 帧\(beat.writeFailures > 0 ? "，写失败 \(beat.writeFailures) 次" : "")），暂无待拼接录屏。"
     }
 
     private func stitchPendingRecording(_ session: RecordingStitch.PendingSession) async {
