@@ -17,34 +17,71 @@ enum RecordingStitch {
         let frameURLs: [URL]
     }
 
-    /// Newest finished recording that has not been stitched yet.
-    static func pendingSession() -> PendingSession? {
+    struct SessionInfo {
+        let frameCount: Int
+        let finished: Bool
+        let age: TimeInterval
+    }
+
+    static var containerAvailable: Bool {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroup) != nil
+    }
+
+    private static func sessions() -> [(dir: URL, frames: [URL], finished: Bool, modified: Date)] {
         guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroup) else { return nil }
+            forSecurityApplicationGroupIdentifier: appGroup) else { return [] }
         let root = container.appendingPathComponent("Recordings", isDirectory: true)
-        let sessions = (try? FileManager.default.contentsOfDirectory(
+        let dirs = (try? FileManager.default.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        let sorted = sessions.sorted {
-            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            return a > b
-        }
-        for dir in sorted {
-            guard let data = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
-                  let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  manifest["finished"] as? Bool == true else { continue }
+        return dirs.map { dir in
+            let manifestURL = dir.appendingPathComponent("manifest.json")
+            let manifest = (try? Data(contentsOf: manifestURL))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             let frames = ((try? FileManager.default.contentsOfDirectory(
                 at: dir, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension.lowercased() == "jpg" }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            if frames.count >= 2 {
-                return PendingSession(directory: dir, frameURLs: frames)
+            let modified = (try? manifestURL.resourceValues(
+                forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                ?? (try? dir.resourceValues(
+                    forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                ?? .distantPast
+            return (dir, frames, manifest?["finished"] as? Bool == true, modified)
+        }.sorted { $0.modified > $1.modified }
+    }
+
+    /// Newest recording ready to stitch. Accepts finished sessions, and
+    /// also unfinished ones whose manifest has been stale for 20+ seconds
+    /// (extension killed/stopped without broadcastFinished ever landing);
+    /// requiring finished==true alone meant those recordings silently
+    /// never came back.
+    static func pendingSession() -> PendingSession? {
+        for session in sessions() {
+            let stale = Date().timeIntervalSince(session.modified) > 20
+            guard session.finished || stale else { continue }
+            if session.frames.count >= 2 {
+                return PendingSession(directory: session.dir, frameURLs: session.frames)
             }
-            // Finished but unusable (stopped immediately): clean it up so
-            // it does not shadow older usable sessions forever.
-            try? FileManager.default.removeItem(at: dir)
+            if session.finished || stale {
+                try? FileManager.default.removeItem(at: session.dir)
+            }
         }
         return nil
+    }
+
+    /// A recording that may still be finishing (fresh unfinished session).
+    static var hasFreshUnfinishedSession: Bool {
+        sessions().contains {
+            !$0.finished && Date().timeIntervalSince($0.modified) <= 20
+        }
+    }
+
+    static func latestSessionInfo() -> SessionInfo? {
+        guard let session = sessions().first else { return nil }
+        return SessionInfo(frameCount: session.frames.count,
+                           finished: session.finished,
+                           age: Date().timeIntervalSince(session.modified))
     }
 
     static func discard(_ session: PendingSession) {

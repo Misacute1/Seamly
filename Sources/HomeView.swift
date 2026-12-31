@@ -30,6 +30,7 @@ struct HomeView: View {
     @State private var manualSignature = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<String> = []
+    @State private var recordingStatus = ""
     // Long-press selects on press; the Button action still fires on release.
     // Remember that press so its release tap is swallowed instead of toggling off.
     @State private var longPressTapGuard: (id: String, at: Date)?
@@ -440,7 +441,32 @@ struct HomeView: View {
             }
             .padding(16)
             .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            HStack(spacing: 10) {
+                Text(recordingStatus.isEmpty ? recordingStatusText() : recordingStatus)
+                    .font(.system(size: 13)).foregroundStyle(SeamStyle.secondaryInk)
+                Spacer()
+                Button("检查录屏") {
+                    Task { await refreshAndMaybeAutoStitch() }
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .disabled(isWorking)
+            }
+            .padding(.horizontal, 4)
         }
+        .onAppear { recordingStatus = recordingStatusText() }
+    }
+
+    private func recordingStatusText() -> String {
+        guard RecordingStitch.containerAvailable else {
+            return "共享容器不可用：签名时主软件和扩展要勾同一个 App Group。"
+        }
+        guard let info = RecordingStitch.latestSessionInfo() else {
+            return "暂无待拼接的录屏。"
+        }
+        if info.finished || info.age > 20 {
+            return "有录屏待拼接：\(info.frameCount) 帧，点检查录屏。"
+        }
+        return "录屏进行中或刚停止：已录 \(info.frameCount) 帧。"
     }
 
     private func stitchPendingRecording(_ session: RecordingStitch.PendingSession) async {
@@ -456,12 +482,17 @@ struct HomeView: View {
             try await createSeam(images)
             RecordingStitch.discard(session)
             if let resultURL { await saveToPhotosSilently(resultURL) }
+            await AutoSeamService.notify(
+                title: "Seamly 录屏拼接完成",
+                body: "长图 \(resultSize)，已存入相册。")
         } catch {
             // Keep the frames so reopening the app can retry; only drop
             // sessions that can never stitch (too few usable frames).
             if case SeamInputError.notEnoughImages = error {
                 RecordingStitch.discard(session)
             }
+            await AutoSeamService.notify(
+                title: "Seamly 录屏拼接失败", body: error.localizedDescription)
             showError(error)
         }
     }
@@ -764,9 +795,21 @@ struct HomeView: View {
 #if !SEAMLY_PLUGIN
         // A finished screen recording waiting in the shared container is
         // stitched first, whether or not open-auto-stitch is enabled.
-        if !isWorking, let session = RecordingStitch.pendingSession() {
-            await stitchPendingRecording(session)
-            return
+        if !isWorking {
+            // Stop-recording can land a beat after we return to the
+            // foreground; poll briefly instead of checking once and
+            // silently giving up.
+            for _ in 0..<14 {
+                if let session = RecordingStitch.pendingSession() {
+                    await stitchPendingRecording(session)
+                    recordingStatus = recordingStatusText()
+                    return
+                }
+                guard RecordingStitch.hasFreshUnfinishedSession else { break }
+                recordingStatus = recordingStatusText()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            recordingStatus = recordingStatusText()
         }
 #endif
         await batch.refresh()
