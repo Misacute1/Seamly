@@ -41,7 +41,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private static let earlyWindow: TimeInterval = 2.0
     /// Saved-frame width. 900 keeps text crisp in the stitched output
     /// and renders/encodes ~30% cheaper than the previous 1080.
-    private static let frameWidth: CGFloat = 900
+    private static let frameWidth: CGFloat = 1320
     /// Hard stop so a forgotten recording does not fill the container.
     private static let maxDuration: TimeInterval = 300
     /// Heartbeat is diagnostics only; writing it atomically on every
@@ -198,7 +198,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if let dest = CGImageDestinationCreateWithURL(
                     url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(dest, cgImage, [
-                        kCGImageDestinationLossyCompressionQuality: 0.8,
+                        kCGImageDestinationLossyCompressionQuality: 0.95,
                     ] as CFDictionary)
                     ok = CGImageDestinationFinalize(dest)
                 }
