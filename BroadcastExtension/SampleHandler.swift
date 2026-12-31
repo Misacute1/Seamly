@@ -28,6 +28,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var frameCount = 0
     private var lastSignature: [UInt8] = []
     private var finished = false
+    private var writeFailures = 0
+    private var container: URL?
+
+    override init() {
+        super.init()
+        // Heartbeat as early as possible: if the main app never sees this
+        // file, the extension was never launched (not embedded / stripped
+        // by the signer / bundle id rewritten), which is a signing
+        // problem, not a stitching problem.
+        container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroup)
+        writeHeartbeat(stage: "launched")
+    }
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         startedAt = Date()
@@ -35,8 +48,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         frameCount = 0
         lastSignature = []
         finished = false
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: Self.appGroup) else {
+        container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroup)
+        guard let container else {
             finishBroadcastWithError(NSError(
                 domain: "com.seamly.yeye.broadcast", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: "共享容器不可用，请用证书签名安装 Seamly 后再录屏。"]))
@@ -48,6 +62,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         sessionDir = dir
         writeManifest(finished: false)
+        writeHeartbeat(stage: "started")
     }
 
     override func broadcastPaused() {}
@@ -61,6 +76,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastFinished() {
         finished = true
         writeManifest(finished: true)
+        writeHeartbeat(stage: "finished")
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
@@ -108,12 +124,17 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let url = dir.appendingPathComponent(
                 String(format: "frame-%04d.jpg", frameCount))
             guard let dest = CGImageDestinationCreateWithURL(
-                url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
+                url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+                writeFailures += 1
+                writeHeartbeat(stage: "frame-write-failed")
+                return
+            }
             CGImageDestinationAddImage(dest, cgImage, [
                 kCGImageDestinationLossyCompressionQuality: 0.85,
             ] as CFDictionary)
-            CGImageDestinationFinalize(dest)
+            if !CGImageDestinationFinalize(dest) { writeFailures += 1 }
             writeManifest(finished: false)
+            writeHeartbeat(stage: "recording")
         }
     }
 
@@ -127,6 +148,24 @@ final class SampleHandler: RPBroadcastSampleHandler {
         ]
         if let data = try? JSONSerialization.data(withJSONObject: manifest) {
             try? data.write(to: dir.appendingPathComponent("manifest.json"), options: .atomic)
+        }
+    }
+
+    /// Liveness proof for the main app's status line. Written at launch,
+    /// start, every saved frame and finish, at the container root so it
+    /// survives session cleanup.
+    private func writeHeartbeat(stage: String) {
+        guard let container else { return }
+        let info: [String: Any] = [
+            "stage": stage,
+            "frames": frameCount,
+            "writeFailures": writeFailures,
+            "at": Date().timeIntervalSince1970,
+            "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: info) {
+            try? data.write(to: container.appendingPathComponent("broadcast-heartbeat.json"),
+                            options: .atomic)
         }
     }
 
