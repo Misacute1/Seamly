@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum SeamStyle {
     static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
@@ -11,27 +12,122 @@ enum SeamStyle {
     static let canvas = Color.white
 }
 
+/// Custom background image chosen by the user in 拼图设置.
+/// Stored downscaled in Documents; SeamBackdrop reads it and frosts it
+/// so the clear liquid-glass cards refract it like the system menu
+/// capsules (保存到照片 / 分享 / 删除) refract whatever is behind them.
+enum SeamBackgroundStore {
+    static var fileURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("custom-background.jpg")
+    }
+
+    static func load() -> UIImage? {
+        UIImage(contentsOfFile: fileURL.path)
+    }
+
+    @discardableResult
+    static func save(_ data: Data) -> Bool {
+        guard let image = UIImage(data: data) else { return false }
+        let maxSide: CGFloat = 1600
+        let longest = max(image.size.width, image.size.height)
+        let scale = longest > maxSide ? maxSide / longest : 1
+        let target = CGSize(width: image.size.width * scale,
+                            height: image.size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: target)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { return false }
+        do {
+            try jpeg.write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func remove() {
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+}
+
+/// Liquid-glass card: the same clear glass as the system menu capsules.
+/// No opaque white fill and no white tint — those killed the refraction
+/// and made the cards read as plain white slabs. The backdrop (frosted
+/// gradient or the user's own image) shows through and bends at the edges.
 struct SeamCard: ViewModifier {
-    var radius: CGFloat = 21
+    var radius: CGFloat = 24
+    var interactive: Bool = false
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
-            .background(shape.fill(Color.white))
-            .overlay(shape.strokeBorder(Color.black.opacity(0.14), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 3)
+            .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.80),
+                                            .white.opacity(0.18),
+                                            .black.opacity(0.08)],
+                                   startPoint: .topLeading,
+                                   endPoint: .bottomTrailing),
+                    lineWidth: 1)
+                .allowsHitTesting(false)
+            }
+            .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
     }
 }
 
 extension View {
-    func seamCard(radius: CGFloat = 24) -> some View { modifier(SeamCard(radius: radius)) }
+    func seamCard(radius: CGFloat = 24, interactive: Bool = false) -> some View {
+        modifier(SeamCard(radius: radius, interactive: interactive))
+    }
 }
 
+/// Frosted backdrop. Default is a quiet pale wash (soft pink / blue /
+/// lavender blobs under frost, deliberately not busy) so the clear
+/// cards have something to refract. With a custom image the image is
+/// blurred by the user's 磨砂程度 and lightly veiled in white, keeping
+/// black text readable while the picture still shows through the glass.
 struct SeamBackdrop: View {
+    @AppStorage("customBackgroundRevision") private var revision = 0
+    @AppStorage("customBackgroundBlur") private var blur = 18.0
+    @State private var customImage: UIImage?
+
     var body: some View {
         ZStack {
-            SeamStyle.canvas
+            if let customImage {
+                Image(uiImage: customImage)
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(1.10)
+                    .blur(radius: blur)
+                Color.white.opacity(0.24)
+            } else {
+                Color(white: 0.97)
+                Circle()
+                    .fill(Color(red: 0.98, green: 0.82, blue: 0.90).opacity(0.55))
+                    .frame(width: 420, height: 420)
+                    .blur(radius: 70)
+                    .offset(x: -150, y: -320)
+                Circle()
+                    .fill(Color(red: 0.78, green: 0.88, blue: 0.99).opacity(0.60))
+                    .frame(width: 460, height: 460)
+                    .blur(radius: 80)
+                    .offset(x: 170, y: 330)
+                Circle()
+                    .fill(Color(red: 0.88, green: 0.84, blue: 0.98).opacity(0.45))
+                    .frame(width: 340, height: 340)
+                    .blur(radius: 70)
+                    .offset(x: 140, y: -60)
+                Rectangle().fill(.ultraThinMaterial).opacity(0.55)
+            }
         }
+        .clipped()
         .ignoresSafeArea()
+        .onAppear { customImage = SeamBackgroundStore.load() }
+        .onChange(of: revision) { _, _ in
+            customImage = SeamBackgroundStore.load()
+        }
     }
 }
