@@ -1,6 +1,5 @@
 import AppIntents
 import Photos
-import SwiftUI
 import UserNotifications
 
 /// Shared auto-stitch pipeline used by the AppIntent (native install),
@@ -82,43 +81,13 @@ struct SeamlyShortcuts: AppShortcutsProvider {
     }
 }
 
-/// Minimal screen shown when launched via seamly://auto-stitch
-/// (e.g. through LiveContainer's livecontainer-launch open-url
-/// passthrough from a Control Center shortcut). Runs immediately,
-/// shows only progress/result, no home UI interaction needed.
-struct AutoSeamView: View {
-    @State private var status = "正在自动拼接最近一批截图…"
-    @State private var finished = false
-    var onDone: () -> Void
-
-    var body: some View {
-        VStack(spacing: 18) {
-            if finished {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.green)
-            } else {
-                ProgressView().controlSize(.large)
-            }
-            Text(status)
-                .font(.headline)
-                .multilineTextAlignment(.center)
-            if finished {
-                Button("打开 Seamly") { onDone() }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(SeamBackdrop())
-        .task {
-            do {
-                status = try await AutoSeamService.run()
-            } catch {
-                status = "拼接失败：\(error.localizedDescription)"
-                await AutoSeamService.notify(title: "拼接失败", body: error.localizedDescription)
-            }
-            finished = true
-        }
+/// Foreground banner presenter: even when the app was opened by the
+/// seamly://auto-stitch URL, completion/failure shows only as a banner
+/// notification — never a result page.
+final class SeamNotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = SeamNotificationPresenter()
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .list]
     }
 }

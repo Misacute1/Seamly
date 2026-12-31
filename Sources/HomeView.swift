@@ -651,7 +651,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("一键自动拼接").font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
             Text("Seal / 原生安装").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
-            Text("Seal 签名是原生安装，快捷指令里可直接搜「拼接最近截图」动作，也可用下面地址拉起自动拼。")
+            Text("Seal 签名是原生安装，快捷指令里直接搜「拼接最近截图」动作加上，后台拼、只弹横幅、不打开软件。不要用打开网址的方式，那会把软件拉到前台。")
                 .font(.system(size: 14)).foregroundStyle(SeamStyle.secondaryInk)
             Text("seamly://auto-stitch")
                 .font(.system(size: 13).monospaced())
@@ -686,8 +686,8 @@ struct HomeView: View {
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 8) {
                 Text("1. 打开「快捷指令」，新建快捷指令").font(.system(size: 15))
-                Text("2. 添加「URL」动作，粘贴上面选好的地址（Seal 用第一个，Gnoix 用第二个）").font(.system(size: 15))
-                Text("3. 再添加「打开 URL」动作").font(.system(size: 15))
+                Text("2. Seal / 原生：搜索「拼接最近截图」，添加这个动作（不要加 URL、不要加打开 URL）").font(.system(size: 15))
+                Text("3. Gnoix 容器才用地址：添加「URL」粘贴第二个地址，再添加「打开 URL」").font(.system(size: 15))
                 Text("4. 把这个快捷指令绑到控制中心，点一下自动拼接最近截图").font(.system(size: 15))
             }
             .foregroundStyle(SeamStyle.secondaryInk)
