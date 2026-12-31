@@ -21,7 +21,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// Hard stop so a forgotten recording does not fill the container.
     private static let maxDuration: TimeInterval = 300
 
-    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
     private var sessionDir: URL?
     private var startedAt = Date()
     private var lastSavedAt = Date.distantPast
@@ -81,7 +81,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         autoreleasepool {
-            let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+            // Downscale before rendering: full-size frames (1320x2868)
+            // blow the extension's ~50 MB budget and get it jetsammed
+            // mid-recording, leaving manifest finished=false forever
+            // and the main app with nothing to stitch (no return).
+            let raw = CIImage(cvPixelBuffer: pixelBuffer)
+            let scale = min(1.0, 1080.0 / max(raw.extent.width, 1))
+            let ciImage = scale < 1
+                ? raw.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                : raw
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
             // Skip frames where nothing scrolled (static screen, reading
             // pause): compare a tiny grayscale signature with the last
@@ -102,7 +110,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             guard let dest = CGImageDestinationCreateWithURL(
                 url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
             CGImageDestinationAddImage(dest, cgImage, [
-                kCGImageDestinationLossyCompressionQuality: 0.9,
+                kCGImageDestinationLossyCompressionQuality: 0.85,
             ] as CFDictionary)
             CGImageDestinationFinalize(dest)
             writeManifest(finished: false)
@@ -111,6 +119,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     private func writeManifest(finished: Bool) {
         guard let dir = sessionDir else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let manifest: [String: Any] = [
             "finished": finished,
             "frames": frameCount,
