@@ -8,7 +8,7 @@
 
 原图画质 · 无缝对齐 · 无广告 · 无水印 · 全部本机处理
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.4%20(build%2058)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.4)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.4%20(build%2060)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.4)
 [![系统](https://img.shields.io/badge/iOS-26.0%2B-9fd0f2?style=flat-square)](#安装)
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
@@ -233,7 +233,7 @@ Seamly 自签装到桌面后，打开「快捷指令」App，新建快捷指令�
 
 ## 版本说明
 
-**2.4 正式版（build 58）**
+**2.4 正式版（build 60，含第一张丢图修复）**
 
 - 正式更名 **Seamly**，Bundle ID `com.seamly.yeye`，全新白底蓝白液态玻璃图标。
 
