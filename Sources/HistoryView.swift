@@ -42,7 +42,7 @@ struct HistoryView: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .listRowBackground(Color.white.opacity(0.72))
+                            .listRowBackground(Color.white.opacity(0.28))
                         }
                         .onDelete(perform: delete)
                     }
@@ -127,13 +127,20 @@ private struct HistoryDetailView: View {
     let onDelete: () -> Void
     let onStatus: (String) -> Void
     @State private var confirmDelete = false
+    @State private var chromeVisible = true
 
     var body: some View {
         ZStack(alignment: .bottom) {
             ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path),
-                                 title: "拼接长图", onClose: onClose)
+                                 title: "拼接长图", onClose: onClose,
+                                 chromeVisible: $chromeVisible)
             // Clear liquid-glass capsules, same as the result preview
-            // toolbar. No dark/black capsule background.
+            // toolbar. No dark/black capsule background. Tied to the
+            // same chrome visibility as the top bar: tapping the image
+            // (outside the menu) collapses both, tapping again brings
+            // them back. Before this the bottom menu lived outside
+            // ZoomablePhotoPreview's own state and never collapsed.
+            if chromeVisible {
             HStack(spacing: 10) {
                 Button { Task { await save() } } label: {
                     ResultToolbarLabel(title: "保存到照片", icon: "arrow.down.to.line")
@@ -150,6 +157,8 @@ private struct HistoryDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 34)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: onDelete)

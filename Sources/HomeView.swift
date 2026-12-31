@@ -31,6 +31,9 @@ struct HomeView: View {
     @State private var isSelecting = false
     @State private var selectedIDs: Set<String> = []
     @State private var recordingStatus = ""
+    @State private var backgroundPickerItem: PhotosPickerItem?
+    @AppStorage("customBackgroundRevision") private var customBackgroundRevision = 0
+    @AppStorage("customBackgroundBlur") private var customBackgroundBlur = 18.0
     // Long-press selects on press; the Button action still fires on release.
     // Remember that press so its release tap is swallowed instead of toggling off.
     @State private var longPressTapGuard: (id: String, at: Date)?
@@ -83,6 +86,16 @@ struct HomeView: View {
                 Button("好", role: .cancel) { alertText = nil }
             } message: { Text(alertText ?? "") }
             .sheet(isPresented: $showSettings) { settingsSheet }
+            .onChange(of: backgroundPickerItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       SeamBackgroundStore.save(data) {
+                        customBackgroundRevision += 1
+                    }
+                    backgroundPickerItem = nil
+                }
+            }
             .onChange(of: manualSelection) { _, items in
                 // build21 behaviour: choosing 2+ screenshots starts stitching.
                 let signature = items.map(\.itemIdentifier).compactMap { $0 }.joined(separator: "|")
@@ -134,8 +147,8 @@ struct HomeView: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(SeamStyle.ink)
                         .frame(width: 44, height: 44)
-                        .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .circle)
-                        .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                        .glassEffect(.clear.interactive(), in: .circle)
+                        .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("拼接历史")
@@ -163,7 +176,8 @@ struct HomeView: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(SeamStyle.secondaryInk)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(Color(white: 0.95), in: Capsule())
+                                .glassEffect(.clear, in: .capsule)
+                                .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                         }
                     }
                     if batch.assets.count >= 2 {
@@ -185,7 +199,7 @@ struct HomeView: View {
                         .padding(.horizontal, 14)
                         .frame(height: 38)
                         .background(isSelecting ? SeamStyle.blue : Color.clear, in: Capsule())
-                        .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .capsule)
+                        .glassEffect(.clear.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking || batch.assets.isEmpty)
@@ -196,7 +210,7 @@ struct HomeView: View {
                             .foregroundStyle(selectedIDs.isEmpty ? SeamStyle.ink : Color.white)
                             .frame(width: 38, height: 38)
                             .background(selectedIDs.isEmpty ? Color.clear : Color.red, in: Circle())
-                            .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .circle)
+                            .glassEffect(.clear.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking)
@@ -287,7 +301,7 @@ struct HomeView: View {
                         .font(.system(size: 25, weight: .light))
                         .foregroundStyle(SeamStyle.ink)
                         .frame(width: 52, height: 52)
-                        .glassEffect(.regular.tint(Color.white.opacity(0.72)), in: .circle)
+                        .glassEffect(.clear, in: .circle)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
                             .font(.system(size: 16, weight: .semibold))
@@ -366,8 +380,8 @@ struct HomeView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(SeamStyle.blue)
                                 .frame(width: 34, height: 34)
-                                .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .circle)
-                                .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                                .glassEffect(.clear.interactive(), in: .circle)
+                                .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -403,7 +417,7 @@ struct HomeView: View {
                         .font(.system(size: 15)).foregroundStyle(SeamStyle.secondaryInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .seamCard(radius: 18)
                 } else {
                     seamAdjustPanel
                 }
@@ -440,7 +454,7 @@ struct HomeView: View {
                 Spacer()
             }
             .padding(16)
-            .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .seamCard(radius: 18)
             HStack(alignment: .top, spacing: 10) {
                 Text(recordingStatus.isEmpty ? recordingStatusText() : recordingStatus)
                     .font(.system(size: 13, weight: .semibold))
@@ -531,8 +545,8 @@ struct HomeView: View {
                 }
                 .foregroundStyle(SeamStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .capsule)
-                .overlay(Capsule().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                .glassEffect(.clear.interactive(), in: .capsule)
+                .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -555,8 +569,8 @@ struct HomeView: View {
                 }
                 .foregroundStyle(SeamStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .glassEffect(.regular.tint(Color.white.opacity(0.72)).interactive(), in: .capsule)
-                .overlay(Capsule().strokeBorder(.black.opacity(0.10), lineWidth: 1))
+                .glassEffect(.clear.interactive(), in: .capsule)
+                .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -588,6 +602,38 @@ struct HomeView: View {
                     Text("JPG").tag("JPG")
                 }
                 Section {
+                    PhotosPicker(selection: $backgroundPickerItem, matching: .images) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "photo")
+                                .font(.system(size: 15, weight: .medium))
+                            Text(customBackgroundRevision > 0 ? "更换背景图片" : "选择背景图片")
+                        }
+                        .foregroundStyle(SeamStyle.ink)
+                    }
+                    if customBackgroundRevision > 0 {
+                        Button("删除背景图片", role: .destructive) {
+                            SeamBackgroundStore.remove()
+                            customBackgroundRevision = 0
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("背景磨砂程度")
+                            Spacer()
+                            Text("\(Int(customBackgroundBlur))")
+                                .foregroundStyle(SeamStyle.secondaryInk)
+                                .monospacedDigit()
+                        }
+                        Slider(value: $customBackgroundBlur, in: 0...40, step: 1)
+                            .tint(SeamStyle.blue)
+                        Text("选一张图当背景，磨砂后从液态玻璃卡片里透出来。0 是原图，越大越糊。")
+                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                    }
+                } header: {
+                    Text("自定义背景")
+                }
+                .listRowBackground(Color.white.opacity(0.28))
+                Section {
 #if SEAMLY_PLUGIN
                     LabeledContent("当前版本", value: "2.3 插件版")
 #else
@@ -596,7 +642,7 @@ struct HomeView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color.white)
+            .background { SeamBackdrop() }
             .navigationTitle("拼图设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -622,7 +668,7 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .frame(height: 540)
-                .background(Color.black.opacity(0.03))
+                .background(Color.white.opacity(0.18))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
                 Button { previewRoute = SeamPreviewRoute(content: .seamed(image, resultURL, seamDetail)) } label: {
@@ -690,7 +736,7 @@ struct HomeView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .seamCard(radius: 18)
     }
 
 
@@ -706,7 +752,7 @@ struct HomeView: View {
                 .textSelection(.enabled)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .seamCard(radius: 12)
             Button {
                 UIPasteboard.general.string = "seamly://auto-stitch"
                 copiedSealURL = true
@@ -722,7 +768,7 @@ struct HomeView: View {
                 .textSelection(.enabled)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .seamCard(radius: 12)
             Button {
                 UIPasteboard.general.string = "gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g="
                 copiedShortcutURL = true
@@ -747,7 +793,7 @@ struct HomeView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(0.03), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .seamCard(radius: 18)
     }
 
     private func seamRange(_ index: Int) -> ClosedRange<Double> {
@@ -798,7 +844,7 @@ struct HomeView: View {
                 Text("正在本机处理截图").font(.caption).foregroundStyle(SeamStyle.secondaryInk)
             }
             .padding(.horizontal, 28).padding(.vertical, 24)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .seamCard(radius: 24)
         }
         .allowsHitTesting(false)
     }
@@ -973,9 +1019,9 @@ private struct GlassActionLabel: View {
         }
         .foregroundStyle(SeamStyle.ink)
         .frame(maxWidth: .infinity, minHeight: 50)
-        .glassEffect(.regular.tint(Color(white: 0.90)).interactive(), in: .capsule)
+        .glassEffect(.clear.interactive(), in: .capsule)
         .contentShape(Capsule())
-        .overlay(Capsule().strokeBorder(.black.opacity(0.14), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
     }
 }
 
@@ -990,7 +1036,7 @@ private struct DashboardTile: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(SeamStyle.ink)
                 .frame(width: 38, height: 38)
-                .glassEffect(.regular.tint(Color.white.opacity(0.72)), in: .circle)
+                .glassEffect(.clear, in: .circle)
             VStack(alignment: .center, spacing: 3) {
                 Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(SeamStyle.ink)
                     .multilineTextAlignment(.center)
@@ -1007,18 +1053,7 @@ private struct DashboardTile: View {
                 .allowsHitTesting(false)
         }
         .padding(15)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-            shape.fill(Color.white)
-                .glassEffect(.regular.tint(Color.white.opacity(0.72)), in: shape)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.black.opacity(0.10), lineWidth: 1)
-                .allowsHitTesting(false)
-        }
+        .seamCard(radius: 22, interactive: true)
         .contentShape(RoundedRectangle(cornerRadius: 22))
         .accessibilityElement(children: .combine)
     }

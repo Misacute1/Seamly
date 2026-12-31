@@ -281,7 +281,7 @@ struct ZoomablePhotoPreview: View {
     var failed = false
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var chromeVisible = true
+    @Binding var chromeVisible: Bool
 
     var body: some View {
         // Edge-to-edge: no GeometryReader/fixed safe-area frame (see
