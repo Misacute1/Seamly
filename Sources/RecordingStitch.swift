@@ -9,7 +9,10 @@ import UIKit
 /// shared App Group container; this side picks the finished session up
 /// when Seamly comes to the foreground and stitches it with SeamEngine.
 enum RecordingStitch {
-    static let appGroup = "group.com.seamly.yeye"
+    /// Discovered at runtime from the signer's provisioning profile;
+    /// resigning tools substitute their own group for the hardcoded id.
+    static var appGroup: String { SeamlyAppGroup.identifier }
+    static var appGroupCandidates: [String] { SeamlyAppGroup.candidates }
     static let extensionBundleID = "com.seamly.yeye.broadcast"
 
     struct PendingSession {
@@ -36,8 +39,7 @@ enum RecordingStitch {
     /// it was stripped by the signer, its bundle id no longer matches,
     /// or recording was never actually started from the picker.
     static func heartbeat() -> Heartbeat? {
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroup),
+        guard let container = SeamlyAppGroup.container,
               let data = try? Data(contentsOf: container
                 .appendingPathComponent("broadcast-heartbeat.json")),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -68,13 +70,11 @@ enum RecordingStitch {
     }
 
     static var containerAvailable: Bool {
-        FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroup) != nil
+        SeamlyAppGroup.container != nil
     }
 
     private static func sessions() -> [(dir: URL, frames: [URL], finished: Bool, modified: Date)] {
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroup) else { return [] }
+        guard let container = SeamlyAppGroup.container else { return [] }
         let root = container.appendingPathComponent("Recordings", isDirectory: true)
         let dirs = (try? FileManager.default.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
