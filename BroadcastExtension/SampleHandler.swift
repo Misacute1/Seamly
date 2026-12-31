@@ -29,7 +29,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// still lands each frame well under half a screen past the
     /// previous one, which is the overlap range SeamEngine matches
     /// reliably, while cutting render/encode work by a third vs 0.6s.
-    private static let minInterval: TimeInterval = 0.45
+    private static let minInterval: TimeInterval = 0.3
     /// Checks run this often for the first `earlyWindow` seconds. The
     /// very first buffer is often the broadcast picker still dismissing
     /// (or the previous app), so stitching breaks after it and drops it;

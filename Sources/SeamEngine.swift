@@ -65,7 +65,7 @@ enum SeamEngine {
                 // the top screenshot of the whole batch (reported 3/4).
                 let shift = estimateShift(previous, current)
                     ?? ((recording || (index == 1 && keepFirstIfBroken))
-                        ? estimateShift(previous, current, relaxed: true) : nil)
+                        ? estimateShift(previous, current, relaxed: true, bestEffort: recording) : nil)
                 if let shift {
                     segmentShifts.append(shift)
                 } else {
@@ -193,10 +193,10 @@ enum SeamEngine {
         let bandHeight: Int
     }
 
-    private static func estimateShift(_ a: Signature, _ b: Signature, relaxed: Bool = false) -> Int? {
+    private static func estimateShift(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> Int? {
         let height = a.height
         let bars = fixedBars(a, b)
-        if let shift = attemptShift(a, b, bars: bars, relaxed: relaxed) { return shift }
+        if let shift = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort) { return shift }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
         // the header look like content, so blurred overlay rows pollute the
@@ -207,14 +207,15 @@ enum SeamEngine {
         let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
         if expanded.top != bars.top || expanded.bottom != bars.bottom {
-            return attemptShift(a, b, bars: expanded, relaxed: relaxed)
+            return attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort)
         }
         return nil
     }
 
     private static func attemptShift(_ a: Signature, _ b: Signature,
                                      bars: (top: Int, bottom: Int),
-                                     relaxed: Bool = false) -> Int? {
+                                     relaxed: Bool = false,
+                                     bestEffort: Bool = false) -> Int? {
         let height = a.height
         let minBand = max(64, height / 28)
         // The visible content overlap must leave a usable band between the
@@ -261,7 +262,16 @@ enum SeamEngine {
             || (best.score < 4.5 && best.detailRatio > 0.008 && margin > 1.0)
             || (relaxed && best.score < 7.0 && best.detailRatio > 0.01
                 && margin > 0.8)
-        return reliable ? best.shift : nil
+        if reliable { return best.shift }
+        // Recording sequence: frames are known consecutive scroll steps,
+        // so the best-scoring peak is the shift even when repeated rows
+        // make the margin small. Rejecting it breaks the chain and the
+        // segment logic used to drop the top of the page. A wrong-by-
+        // one-row peak costs one row; a break costs whole screens.
+        if bestEffort, best.score < 14.0, best.detailRatio > 0.01 {
+            return best.shift
+        }
+        return nil
     }
 
     /// Detects fixed top/bottom bars: rows that are (nearly) identical at the
