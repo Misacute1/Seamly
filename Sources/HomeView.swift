@@ -40,7 +40,7 @@ struct HomeView: View {
     private enum LastAction { case batch, manual }
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormat") private var outputType = "PNG"
-    @AppStorage("autoStitchOnOpen") private var autoStitchOnOpen = false
+    @AppStorage("autoStitchOnOpenV2") private var autoStitchOnOpen = false
     @AppStorage("lastAutoStitchedBatchSignature") private var lastAutoStitchedBatchSignature = ""
     @Environment(\.scenePhase) private var scenePhase
 
@@ -516,11 +516,9 @@ struct HomeView: View {
                 title: "Seamly 录屏拼接完成",
                 body: "长图 \(resultSize)，已存入相册。")
         } catch {
-            // Keep the frames so reopening the app can retry; only drop
-            // sessions that can never stitch (too few usable frames).
-            if case SeamInputError.notEnoughImages = error {
-                RecordingStitch.discard(session)
-            }
+            // Drop failed sessions: keeping them retried on every
+            // foreground and popped the failure alert forever.
+            RecordingStitch.discard(session)
             await AutoSeamService.notify(
                 title: "Seamly 录屏拼接失败", body: error.localizedDescription)
             showError(error)
