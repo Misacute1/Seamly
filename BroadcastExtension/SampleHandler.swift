@@ -10,6 +10,14 @@ import UniformTypeIdentifiers
 /// it next comes to the foreground. The extension itself never stitches:
 /// its memory budget (~50 MB) cannot hold a batch of full-size frames
 /// plus the stitched output.
+///
+/// Performance notes (build58): recording felt laggy because frame work
+/// ran synchronously on ReplayKit's sample queue, and a static screen
+/// re-ran the signature render on every incoming buffer (the interval
+/// timer only advanced when a frame was saved). Now the check timer
+/// advances on every check, static frames are rejected from a 48-wide
+/// render before any full frame is produced, and JPEG encode + disk
+/// writes happen on a serial background queue with drop-on-backlog.
 final class SampleHandler: RPBroadcastSampleHandler {
     /// Discovered at runtime from the signer's provisioning profile;
     /// must resolve to the same group as the main app or frames land
@@ -17,17 +25,32 @@ final class SampleHandler: RPBroadcastSampleHandler {
     static var appGroup: String { SeamlyAppGroup.identifier }
     /// Keep at most this many frames per recording.
     private static let maxFrames = 80
-    /// Minimum seconds between saved frames. Scrolling slowly, this lands
-    /// each frame a few hundred pixels past the previous one, which is
-    /// the overlap range SeamEngine matches reliably.
-    private static let minInterval: TimeInterval = 0.6
+    /// Minimum seconds between frame checks. Scrolling slowly, 0.9s
+    /// still lands each frame well under half a screen past the
+    /// previous one, which is the overlap range SeamEngine matches
+    /// reliably, while cutting render/encode work by a third vs 0.6s.
+    private static let minInterval: TimeInterval = 0.9
+    /// Saved-frame width. 900 keeps text crisp in the stitched output
+    /// and renders/encodes ~30% cheaper than the previous 1080.
+    private static let frameWidth: CGFloat = 900
     /// Hard stop so a forgotten recording does not fill the container.
     private static let maxDuration: TimeInterval = 300
+    /// Heartbeat is diagnostics only; writing it atomically on every
+    /// frame was pure disk churn during recording.
+    private static let heartbeatInterval: TimeInterval = 5
 
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+    /// Serial queue for JPEG encode + file writes, off the sample queue
+    /// so ReplayKit delivery (and the UI being recorded) never waits on
+    /// disk. Serial keeps frame files and manifest updates ordered.
+    private let writeQueue = DispatchQueue(label: "com.seamly.yeye.broadcast.write", qos: .utility)
+    private let pendingLock = NSLock()
+    private var pendingWrites = 0
+
     private var sessionDir: URL?
     private var startedAt = Date()
-    private var lastSavedAt = Date.distantPast
+    private var lastCheckedAt = Date.distantPast
+    private var lastHeartbeatAt = Date.distantPast
     private var frameCount = 0
     private var lastSignature: [UInt8] = []
     private var finished = false
@@ -46,7 +69,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         startedAt = Date()
-        lastSavedAt = .distantPast
+        lastCheckedAt = .distantPast
+        lastHeartbeatAt = .distantPast
         frameCount = 0
         lastSignature = []
         finished = false
@@ -72,10 +96,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // Do not let the pause gap look like one giant scroll jump with a
         // stale comparison frame; the next frame is always saved.
         lastSignature = []
+        lastCheckedAt = .distantPast
     }
 
     override func broadcastFinished() {
         finished = true
+        // Flush queued encodes before marking finished, or the main app
+        // can read finished=true while the last frames are still in
+        // flight and stitch a short batch.
+        writeQueue.sync {}
         writeManifest(finished: true)
         writeHeartbeat(stage: "finished")
     }
@@ -86,9 +115,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
               frameCount < Self.maxFrames,
               let dir = sessionDir else { return }
         let now = Date()
-        guard now.timeIntervalSince(lastSavedAt) >= Self.minInterval else { return }
+        guard now.timeIntervalSince(lastCheckedAt) >= Self.minInterval else { return }
+        // Advance the timer on every check, saved or not. Previously it
+        // only advanced on save, so a static/slow screen re-rendered the
+        // signature on every incoming buffer (~60/s) and recording lagged.
+        lastCheckedAt = now
         if now.timeIntervalSince(startedAt) > Self.maxDuration {
             finished = true
+            writeQueue.sync {}
             writeManifest(finished: true)
             finishBroadcastWithError(NSError(
                 domain: "com.seamly.yeye.broadcast", code: 2,
@@ -98,20 +132,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         autoreleasepool {
-            // Downscale before rendering: full-size frames (1320x2868)
-            // blow the extension's ~50 MB budget and get it jetsammed
-            // mid-recording, leaving manifest finished=false forever
-            // and the main app with nothing to stitch (no return).
             let raw = CIImage(cvPixelBuffer: pixelBuffer)
-            let scale = min(1.0, 1080.0 / max(raw.extent.width, 1))
-            let ciImage = scale < 1
-                ? raw.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                : raw
-            guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
-            // Skip frames where nothing scrolled (static screen, reading
-            // pause): compare a tiny grayscale signature with the last
-            // saved frame.
-            let signature = Self.signature(cgImage)
+            // Reject static frames from a tiny render first: no full-size
+            // render, no encode, no disk writes while nothing scrolls.
+            let signature = Self.signature(raw, context: ciContext)
             if !lastSignature.isEmpty, signature.count == lastSignature.count {
                 var total = 0
                 for i in signature.indices {
@@ -119,32 +143,69 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 if Double(total) / Double(signature.count) < 1.2 { return }
             }
+            // Drop rather than queue unboundedly if encodes fall behind;
+            // a skipped frame still leaves plenty of overlap, a memory
+            // blow-up gets the extension jetsammed and loses everything.
+            pendingLock.lock()
+            let backlog = pendingWrites
+            pendingLock.unlock()
+            guard backlog < 2 else { return }
+
+            // Downscale before rendering: full-size frames (1320x2868)
+            // blow the extension's ~50 MB budget and get it jetsammed
+            // mid-recording, leaving manifest finished=false forever
+            // and the main app with nothing to stitch (no return).
+            let scale = min(1.0, Self.frameWidth / max(raw.extent.width, 1))
+            let ciImage = scale < 1
+                ? raw.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                : raw
+            guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
+
             frameCount += 1
-            lastSavedAt = now
             lastSignature = signature
+            let index = frameCount
             let url = dir.appendingPathComponent(
-                String(format: "frame-%04d.jpg", frameCount))
-            guard let dest = CGImageDestinationCreateWithURL(
-                url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
-                writeFailures += 1
-                writeHeartbeat(stage: "frame-write-failed")
-                return
+                String(format: "frame-%04d.jpg", index))
+            let heartbeatDue = now.timeIntervalSince(lastHeartbeatAt) >= Self.heartbeatInterval
+            if heartbeatDue { lastHeartbeatAt = now }
+
+            pendingLock.lock()
+            pendingWrites += 1
+            pendingLock.unlock()
+            writeQueue.async { [weak self] in
+                guard let self else { return }
+                defer {
+                    self.pendingLock.lock()
+                    self.pendingWrites -= 1
+                    self.pendingLock.unlock()
+                }
+                var ok = false
+                if let dest = CGImageDestinationCreateWithURL(
+                    url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+                    CGImageDestinationAddImage(dest, cgImage, [
+                        kCGImageDestinationLossyCompressionQuality: 0.8,
+                    ] as CFDictionary)
+                    ok = CGImageDestinationFinalize(dest)
+                }
+                if !ok {
+                    self.writeFailures += 1
+                    self.writeHeartbeat(stage: "frame-write-failed", frames: index)
+                    return
+                }
+                self.writeManifest(finished: false, frames: index)
+                if heartbeatDue {
+                    self.writeHeartbeat(stage: "recording", frames: index)
+                }
             }
-            CGImageDestinationAddImage(dest, cgImage, [
-                kCGImageDestinationLossyCompressionQuality: 0.85,
-            ] as CFDictionary)
-            if !CGImageDestinationFinalize(dest) { writeFailures += 1 }
-            writeManifest(finished: false)
-            writeHeartbeat(stage: "recording")
         }
     }
 
-    private func writeManifest(finished: Bool) {
+    private func writeManifest(finished: Bool, frames: Int? = nil) {
         guard let dir = sessionDir else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let manifest: [String: Any] = [
             "finished": finished,
-            "frames": frameCount,
+            "frames": frames ?? frameCount,
             "startedAt": startedAt.timeIntervalSince1970,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: manifest) {
@@ -153,13 +214,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     /// Liveness proof for the main app's status line. Written at launch,
-    /// start, every saved frame and finish, at the container root so it
-    /// survives session cleanup.
-    private func writeHeartbeat(stage: String) {
+    /// start, periodically while recording, and finish, at the container
+    /// root so it survives session cleanup.
+    private func writeHeartbeat(stage: String, frames: Int? = nil) {
         guard let container else { return }
         let info: [String: Any] = [
             "stage": stage,
-            "frames": frameCount,
+            "frames": frames ?? frameCount,
             "writeFailures": writeFailures,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
@@ -171,18 +232,22 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
     }
 
-    /// 48-wide grayscale thumbnail, cheap enough for the extension budget.
-    private static func signature(_ image: CGImage) -> [UInt8] {
+    /// 48-wide grayscale signature rendered straight from the source
+    /// image, cheap enough to run on every check in the extension budget.
+    private static func signature(_ image: CIImage, context: CIContext) -> [UInt8] {
         let width = 48
-        let height = max(1, width * image.height / max(1, image.width))
+        let scale = CGFloat(width) / max(image.extent.width, 1)
+        let tiny = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let cgImage = context.createCGImage(tiny, from: tiny.extent) else { return [] }
+        let height = max(1, cgImage.height)
         var pixels = [UInt8](repeating: 0, count: width * height)
-        guard let context = CGContext(
+        guard let ctx = CGContext(
             data: &pixels, width: width, height: height,
             bitsPerComponent: 8, bytesPerRow: width,
             space: CGColorSpaceCreateDeviceGray(),
             bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }
-        context.interpolationQuality = .low
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
         return pixels
     }
 }
