@@ -23,6 +23,50 @@ enum RecordingStitch {
         let age: TimeInterval
     }
 
+    struct Heartbeat {
+        let stage: String
+        let frames: Int
+        let writeFailures: Int
+        let age: TimeInterval
+        let extensionBundleID: String
+    }
+
+    /// Last heartbeat the broadcast extension wrote into the shared
+    /// container. Nil means the extension has never run on this install:
+    /// it was stripped by the signer, its bundle id no longer matches,
+    /// or recording was never actually started from the picker.
+    static func heartbeat() -> Heartbeat? {
+        guard let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroup),
+              let data = try? Data(contentsOf: container
+                .appendingPathComponent("broadcast-heartbeat.json")),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let at = json["at"] as? Double else { return nil }
+        return Heartbeat(
+            stage: json["stage"] as? String ?? "?",
+            frames: json["frames"] as? Int ?? 0,
+            writeFailures: json["writeFailures"] as? Int ?? 0,
+            age: Date().timeIntervalSince1970 - at,
+            extensionBundleID: json["extensionBundleID"] as? String ?? "")
+    }
+
+    /// Bundle ids of app extensions actually embedded in this install.
+    /// Signers that rewrite the main bundle id (explicit-ID certificates)
+    /// often drop the broadcast extension or leave it with a mismatched
+    /// id; either way the picker can never launch it.
+    static var embeddedExtensionIDs: [String] {
+        guard let plugIns = Bundle.main.builtInPlugInsURL,
+              let items = try? FileManager.default.contentsOfDirectory(
+                at: plugIns, includingPropertiesForKeys: nil) else { return [] }
+        return items.filter { $0.pathExtension == "appex" }.map { appex in
+            let plist = appex.appendingPathComponent("Info.plist")
+            let dict = (try? Data(contentsOf: plist)).flatMap {
+                try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
+            }
+            return dict?["CFBundleIdentifier"] as? String ?? appex.lastPathComponent
+        }
+    }
+
     static var containerAvailable: Bool {
         FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroup) != nil
