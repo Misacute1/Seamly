@@ -495,7 +495,7 @@ struct HomeView: View {
             let images = try await Task.detached(priority: .userInitiated) {
                 try RecordingStitch.loadFrames(session)
             }.value
-            try await createSeam(images)
+            try await createSeam(images, keepFirstIfBroken: false)
             RecordingStitch.discard(session)
             if let resultURL { await saveToPhotosSilently(resultURL) }
             await AutoSeamService.notify(
@@ -907,12 +907,12 @@ struct HomeView: View {
         } catch { showError(error) }
     }
 
-    private func createSeam(_ images: [CGImage]) async throws {
+    private func createSeam(_ images: [CGImage], keepFirstIfBroken: Bool = true) async throws {
         stage = "识别重叠并拼接…"
         progress = 0.65
         let align = alignAutomatically
         let seamed = try await Task.detached(priority: .userInitiated) {
-            try SeamEngine.combine(images, align: align)
+            try SeamEngine.combine(images, align: align, keepFirstIfBroken: keepFirstIfBroken)
         }.value
         stage = "保存长图…"
         progress = 0.9

@@ -33,7 +33,8 @@ struct SeamResult {
 }
 
 enum SeamEngine {
-    static func combine(_ images: [CGImage], align: Bool) throws -> SeamResult {
+    static func combine(_ images: [CGImage], align: Bool,
+                        keepFirstIfBroken: Bool = true) throws -> SeamResult {
         guard images.count >= 2 else { throw SeamInputError.notEnoughImages }
         let width = images[0].width
         let height = images[0].height
@@ -49,15 +50,22 @@ enum SeamEngine {
             guard var previous = signature(images[0]) else { throw SeamInputError.renderFailed }
             // Auto-break: a pair with no reliable overlap is a discontinuity
             // (unrelated screenshot mixed into the batch), not a failure.
-            // Split into continuous segments and stitch the most recent
-            // segment with at least two shots instead of hard-failing.
+            // Split into continuous segments and stitch the longest one
+            // (earliest on a tie) instead of hard-failing. Picking the
+            // most recent segment silently dropped the first screenshot
+            // whenever any later pair broke.
             var segments: [(range: Range<Int>, shifts: [Int])] = []
             var segmentStart = 0
             var segmentShifts: [Int] = []
             var firstBreak: Int? = nil
             for index in 1..<images.count {
                 guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
-                if let shift = estimateShift(previous, current) {
+                // The first pair gets one relaxed retry: losing it drops
+                // the top screenshot of the whole batch (reported 3/4).
+                let shift = estimateShift(previous, current)
+                    ?? (index == 1 && keepFirstIfBroken
+                        ? estimateShift(previous, current, relaxed: true) : nil)
+                if let shift {
                     segmentShifts.append(shift)
                 } else {
                     if firstBreak == nil { firstBreak = index }
@@ -72,8 +80,26 @@ enum SeamEngine {
                 shifts = segments[0].shifts
             } else {
                 let usable = segments.filter { $0.range.count >= 2 }
-                guard let chosen = usable.last ?? usable.max(by: { $0.range.count < $1.range.count }) else {
+                var chosen: (range: Range<Int>, shifts: [Int])? = nil
+                for segment in usable
+                where chosen == nil || segment.range.count > chosen!.range.count {
+                    chosen = segment
+                }
+                guard let chosen else {
                     throw SeamInputError.noReliableOverlap(firstBreak ?? 1)
+                }
+                // Break right after the first shot: keep it stacked whole
+                // on top instead of dropping the top of the page. The
+                // overlap repeats once, but no content is lost. Recording
+                // passes keepFirstIfBroken=false so a picker/transition
+                // first frame is still dropped there.
+                if keepFirstIfBroken, chosen.range.lowerBound == 1,
+                   segments.first?.range == 0..<1 {
+                    var result = try render(
+                        Array(images[0..<chosen.range.upperBound]),
+                        shifts: [height] + chosen.shifts)
+                    result.usedRange = 0..<chosen.range.upperBound
+                    return result
                 }
                 var result = try render(Array(images[chosen.range]), shifts: chosen.shifts)
                 result.usedRange = chosen.range
@@ -145,10 +171,10 @@ enum SeamEngine {
         let bandHeight: Int
     }
 
-    private static func estimateShift(_ a: Signature, _ b: Signature) -> Int? {
+    private static func estimateShift(_ a: Signature, _ b: Signature, relaxed: Bool = false) -> Int? {
         let height = a.height
         let bars = fixedBars(a, b)
-        if let shift = attemptShift(a, b, bars: bars) { return shift }
+        if let shift = attemptShift(a, b, bars: bars, relaxed: relaxed) { return shift }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
         // the header look like content, so blurred overlay rows pollute the
@@ -159,13 +185,14 @@ enum SeamEngine {
         let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
         if expanded.top != bars.top || expanded.bottom != bars.bottom {
-            return attemptShift(a, b, bars: expanded)
+            return attemptShift(a, b, bars: expanded, relaxed: relaxed)
         }
         return nil
     }
 
     private static func attemptShift(_ a: Signature, _ b: Signature,
-                                     bars: (top: Int, bottom: Int)) -> Int? {
+                                     bars: (top: Int, bottom: Int),
+                                     relaxed: Bool = false) -> Int? {
         let height = a.height
         let minBand = max(64, height / 28)
         // The visible content overlap must leave a usable band between the
@@ -210,6 +237,8 @@ enum SeamEngine {
         let reliable = (best.score < 9.0 && best.detailRatio > 0.012
                         && (margin > 2.2 || second > best.score * 1.35 + 0.8))
             || (best.score < 4.5 && best.detailRatio > 0.008 && margin > 1.0)
+            || (relaxed && best.score < 7.0 && best.detailRatio > 0.01
+                && margin > 0.8)
         return reliable ? best.shift : nil
     }
 
