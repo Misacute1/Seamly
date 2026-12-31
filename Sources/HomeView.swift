@@ -470,10 +470,10 @@ struct HomeView: View {
             return "⚠️ 包里没有录屏扩展（找到：\(found)），签名时扩展被去掉了或包名被改。主包名：\(mainID)。签名要保留扩展，扩展包名须以主包名为前缀。"
         }
         guard RecordingStitch.containerAvailable else {
-            return "⚠️ 共享容器不可用：签名时主软件和扩展要勾同一个 App Group（\(RecordingStitch.appGroup)）。主包名：\(mainID)。"
+            return "⚠️ 共享容器不可用：签名给的组（\(RecordingStitch.appGroupCandidates.joined(separator: "、"))）都打不开，主软件和扩展要勾同一个 App Group。主包名：\(mainID)。"
         }
         guard let beat = RecordingStitch.heartbeat() else {
-            return "扩展还没被拉起过：点左边按钮，在系统弹窗里选「拼图录屏」开始录。录过还没这行变化，就是签名把扩展挡住了。主包名：\(mainID)。"
+            return "扩展还没被拉起过：点左边按钮，在系统弹窗里选「拼图录屏」开始录。录过还没这行变化，就是签名把扩展挡住了。当前组：\(RecordingStitch.appGroup)。主包名：\(mainID)。"
         }
         if let info = RecordingStitch.latestSessionInfo() {
             if info.finished || info.age > 20 {

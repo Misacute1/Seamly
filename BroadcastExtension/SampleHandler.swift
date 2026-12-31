@@ -11,7 +11,10 @@ import UniformTypeIdentifiers
 /// its memory budget (~50 MB) cannot hold a batch of full-size frames
 /// plus the stitched output.
 final class SampleHandler: RPBroadcastSampleHandler {
-    static let appGroup = "group.com.seamly.yeye"
+    /// Discovered at runtime from the signer's provisioning profile;
+    /// must resolve to the same group as the main app or frames land
+    /// in a container the app never reads.
+    static var appGroup: String { SeamlyAppGroup.identifier }
     /// Keep at most this many frames per recording.
     private static let maxFrames = 80
     /// Minimum seconds between saved frames. Scrolling slowly, this lands
@@ -37,8 +40,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // file, the extension was never launched (not embedded / stripped
         // by the signer / bundle id rewritten), which is a signing
         // problem, not a stitching problem.
-        container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: Self.appGroup)
+        container = SeamlyAppGroup.container
         writeHeartbeat(stage: "launched")
     }
 
@@ -48,8 +50,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         frameCount = 0
         lastSignature = []
         finished = false
-        container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: Self.appGroup)
+        container = SeamlyAppGroup.container
         guard let container else {
             finishBroadcastWithError(NSError(
                 domain: "com.seamly.yeye.broadcast", code: 1,
@@ -162,6 +163,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             "writeFailures": writeFailures,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
+            "appGroup": SeamlyAppGroup.identifier,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: info) {
             try? data.write(to: container.appendingPathComponent("broadcast-heartbeat.json"),
