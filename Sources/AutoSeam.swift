@@ -58,14 +58,13 @@ struct SeamLatestIntent: AppIntent {
     static var description = IntentDescription("自动找出最近一批截图，拼接成长图并存入相册，不打开 Seamly。")
     static var openAppWhenRun: Bool = false
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         do {
-            let message = try await AutoSeamService.run()
-            return .result(dialog: IntentDialog(stringLiteral: message))
+            _ = try await AutoSeamService.run()
         } catch {
             await AutoSeamService.notify(title: "拼接失败", body: error.localizedDescription)
-            return .result(dialog: IntentDialog(stringLiteral: "拼接失败：\(error.localizedDescription)"))
         }
+        return .result()
     }
 }
 
