@@ -1,5 +1,6 @@
 import AppIntents
 import Photos
+import UIKit
 import UserNotifications
 
 /// Shared auto-stitch pipeline used by the AppIntent (native install),
