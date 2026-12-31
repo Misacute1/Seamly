@@ -30,6 +30,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// previous one, which is the overlap range SeamEngine matches
     /// reliably, while cutting render/encode work by a third vs 0.6s.
     private static let minInterval: TimeInterval = 0.9
+    /// Checks run this often for the first `earlyWindow` seconds. The
+    /// very first buffer is often the broadcast picker still dismissing
+    /// (or the previous app), so stitching breaks after it and drops it;
+    /// with only the 0.9s cadence the next saved frame is already
+    /// scrolled past the top of the page and the top content is lost.
+    /// Dense early checks land a clean frame at the top before the
+    /// user has scrolled far.
+    private static let earlyInterval: TimeInterval = 0.3
+    private static let earlyWindow: TimeInterval = 2.0
     /// Saved-frame width. 900 keeps text crisp in the stitched output
     /// and renders/encodes ~30% cheaper than the previous 1080.
     private static let frameWidth: CGFloat = 900
@@ -115,7 +124,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
               frameCount < Self.maxFrames,
               let dir = sessionDir else { return }
         let now = Date()
-        guard now.timeIntervalSince(lastCheckedAt) >= Self.minInterval else { return }
+        // The first frame never waits: no interval, no static check
+        // (lastSignature is empty), no backlog drop below.
+        let isFirstFrame = frameCount == 0
+        let interval = now.timeIntervalSince(startedAt) < Self.earlyWindow
+            ? Self.earlyInterval : Self.minInterval
+        guard isFirstFrame
+                || now.timeIntervalSince(lastCheckedAt) >= interval else { return }
         // Advance the timer on every check, saved or not. Previously it
         // only advanced on save, so a static/slow screen re-rendered the
         // signature on every incoming buffer (~60/s) and recording lagged.
@@ -149,7 +164,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             pendingLock.lock()
             let backlog = pendingWrites
             pendingLock.unlock()
-            guard backlog < 2 else { return }
+            guard isFirstFrame || backlog < 2 else { return }
 
             // Downscale before rendering: full-size frames (1320x2868)
             // blow the extension's ~50 MB budget and get it jetsammed
