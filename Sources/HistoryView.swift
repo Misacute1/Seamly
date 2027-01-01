@@ -9,6 +9,7 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var query = ""
     @State private var statusText: String?
+    @Environment(\.dismiss) private var dismiss
 
     private var filtered: [SeamRecord] {
         guard !query.isEmpty else { return records }
@@ -60,20 +61,33 @@ struct HistoryView: View {
                             }
                         }
                         .padding(.horizontal, 16)
-                        .padding(.top, 72)
+                        .padding(.top, 128)
                         .padding(.bottom, 32)
                     }
                 }
             }
         }
-        .navigationTitle("拼接历史")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !records.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .top) {
+            HStack(spacing: 10) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                Text("拼接历史").font(.system(size: 17, weight: .bold)).foregroundStyle(SeamStyle.ink)
+                Spacer()
+                if !records.isEmpty {
                     Button("清空", role: .destructive) { confirmClear = true }
+                        .font(.system(size: 14, weight: .semibold))
                 }
             }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .seamCard(radius: 28)
+            .padding(.horizontal, 16)
+            .padding(.top, 56)
         }
         .onAppear { records = SeamHistory.load() }
         .fullScreenCover(item: $selected) { record in
