@@ -39,7 +39,7 @@ struct HomeView: View {
     @State private var longPressTapGuard: (id: String, at: Date)?
     private enum LastAction { case batch, manual }
     @AppStorage("autoAlign") private var alignAutomatically = true
-    @AppStorage("outputFormat") private var outputType = "PNG"
+    @AppStorage("outputFormatV2") private var outputType = "PNG"
     @AppStorage("autoStitchOnOpenV2") private var autoStitchOnOpen = false
     @AppStorage("lastAutoStitchedBatchSignature") private var lastAutoStitchedBatchSignature = ""
     @Environment(\.scenePhase) private var scenePhase
@@ -824,7 +824,7 @@ struct HomeView: View {
             }.value
             guard !Task.isCancelled, let rendered else { return }
             let uiImage = UIImage(cgImage: rendered.image)
-            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 0.96) : uiImage.pngData(),
+            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData(),
                   let url = try? SeamHistory.save(data, fileExtension: format.lowercased()) else { return }
             resultImage = uiImage
             resultURL = url
@@ -961,7 +961,7 @@ struct HomeView: View {
         stage = "保存长图…"
         progress = 0.9
         let uiImage = UIImage(cgImage: seamed.image)
-        guard let data = outputType == "JPG" ? uiImage.jpegData(compressionQuality: 0.96) : uiImage.pngData() else {
+        guard let data = outputType == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else {
             throw SeamInputError.renderFailed
         }
         let url = try SeamHistory.save(data, fileExtension: outputType.lowercased())

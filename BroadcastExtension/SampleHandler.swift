@@ -198,7 +198,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if let dest = CGImageDestinationCreateWithURL(
                     url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(dest, cgImage, [
-                        kCGImageDestinationLossyCompressionQuality: 0.95,
+                        kCGImageDestinationLossyCompressionQuality: 1.0,
                     ] as CFDictionary)
                     ok = CGImageDestinationFinalize(dest)
                 }
