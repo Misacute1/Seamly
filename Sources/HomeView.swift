@@ -64,7 +64,7 @@ struct HomeView: View {
                         bottomLinks
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 8)
+                    .padding(.top, 56)
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
