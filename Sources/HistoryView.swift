@@ -25,30 +25,44 @@ struct HistoryView: View {
                 if records.isEmpty {
                     ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
                 } else {
-                    List {
-                        ForEach(filtered) { record in
-                            Button { selected = record } label: {
-                                HStack(spacing: 14) {
-                                    HistoryThumbnail(url: record.url)
-                                    .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 10))
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
-                                        Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
-                                            .font(.system(size: 12)).foregroundStyle(SeamStyle.secondaryInk)
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass").foregroundStyle(SeamStyle.secondaryInk)
+                                TextField("搜索长图", text: $query).textFieldStyle(.plain)
+                            }
+                            .padding(.horizontal, 14).frame(height: 44)
+                            .seamCard(radius: 16)
+                            ForEach(filtered) { record in
+                                Button { selected = record } label: {
+                                    HStack(spacing: 14) {
+                                        HistoryThumbnail(url: record.url)
+                                        .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+                                            Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
+                                                .font(.system(size: 12)).foregroundStyle(SeamStyle.secondaryInk)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tertiaryInk)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tertiaryInk)
+                                    .padding(12)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .seamCard(radius: 20)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        try? SeamHistory.delete(record); records = SeamHistory.load()
+                                    } label: { Label("删除", systemImage: "trash") }
                                 }
                             }
-                            .buttonStyle(.plain)
-                            .listRowBackground(Color.white.opacity(0.28))
                         }
-                        .onDelete(perform: delete)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 72)
+                        .padding(.bottom, 32)
                     }
-                    .scrollContentBackground(.hidden)
-                    .listStyle(.insetGrouped)
-                    .searchable(text: $query, prompt: "搜索长图")
                 }
             }
         }
