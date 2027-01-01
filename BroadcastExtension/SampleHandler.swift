@@ -64,6 +64,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastSignature: [UInt8] = []
     private var finished = false
     private var writeFailures = 0
+    private var rawFrameSize = ""
     private var container: URL?
 
     override init() {
@@ -145,6 +146,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        rawFrameSize = "\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer))"
 
         autoreleasepool {
             let raw = CIImage(cvPixelBuffer: pixelBuffer)
@@ -237,6 +239,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             "stage": stage,
             "frames": frames ?? frameCount,
             "writeFailures": writeFailures,
+            "rawFrameSize": rawFrameSize,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
             "appGroup": SeamlyAppGroup.identifier,
