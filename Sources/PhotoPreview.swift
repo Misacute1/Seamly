@@ -66,7 +66,7 @@ struct ScreenshotPreviewView: View {
                     HStack(alignment: .center) {
                         LiquidPreviewCapsule {
                             Text("截图 \(index + 1) / \(assets.count)")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.seam(15))
                                 .foregroundStyle(.black.opacity(0.88))
                                 .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
@@ -169,7 +169,7 @@ struct SeamResultPreviewView: View {
                     HStack(alignment: .center) {
                         LiquidPreviewCapsule {
                             Text("拼接结果")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.seam(15))
                                 .foregroundStyle(.black.opacity(0.88))
                                 .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
@@ -188,7 +188,7 @@ struct SeamResultPreviewView: View {
                         if showSeams {
                             LiquidPreviewCapsule {
                                 Text(seamDetail.isEmpty ? "无接缝数据" : "接缝位移 \(seamDetail)")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.seam(13))
                                     .foregroundStyle(.black.opacity(0.88))
                                     .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                             }
@@ -257,7 +257,7 @@ struct ResultToolbarLabel: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.seam(15))
         }
         .foregroundStyle(.black.opacity(0.88))
         .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
@@ -307,7 +307,7 @@ struct ZoomablePhotoPreview: View {
                     HStack(alignment: .center) {
                         LiquidPreviewCapsule {
                             Text(title)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.seam(15))
                                 .foregroundStyle(.black.opacity(0.88))
                                 .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                         }
@@ -363,7 +363,7 @@ private struct LiquidPreviewCloseButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 16, weight: .bold))
+                .font(.seam(16))
                 .foregroundStyle(.black.opacity(0.88))
                 .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
                 .frame(width: 48, height: 48)

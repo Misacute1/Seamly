@@ -25,6 +25,7 @@ struct HistoryView: View {
             Group {
                 if records.isEmpty {
                     ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
+                        .padding(.top, 90)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
@@ -34,6 +35,10 @@ struct HistoryView: View {
                             }
                             .padding(.horizontal, 14).frame(height: 44)
                             .seamCard(radius: 16)
+                            if filtered.isEmpty {
+                                ContentUnavailableView("没找到长图", systemImage: "magnifyingglass", description: Text("换个日期或尺寸试试。"))
+                                    .padding(.top, 40)
+                            }
                             ForEach(filtered) { record in
                                 Button { selected = record } label: {
                                     HStack(spacing: 14) {
@@ -41,9 +46,9 @@ struct HistoryView: View {
                                         .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+                                                .font(.seam(15)).foregroundStyle(SeamStyle.ink)
                                             Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
-                                                .font(.system(size: 12)).foregroundStyle(SeamStyle.secondaryInk)
+                                                .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tertiaryInk)
@@ -77,11 +82,11 @@ struct HistoryView: View {
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
-                Text("拼接历史").font(.system(size: 17, weight: .bold)).foregroundStyle(SeamStyle.ink)
+                Text("拼接历史").font(.seam(17)).foregroundStyle(SeamStyle.ink)
                 Spacer()
                 if !records.isEmpty {
                     Button("清空", role: .destructive) { confirmClear = true }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.seam(14))
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 8)

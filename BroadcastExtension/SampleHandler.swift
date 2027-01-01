@@ -48,7 +48,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// frame was pure disk churn during recording.
     private static let heartbeatInterval: TimeInterval = 5
 
-    private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+    private let ciContext = CIContext(options: [
+        .useSoftwareRenderer: false, .cacheIntermediates: false,
+        .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+        .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+    ])
     /// Serial queue for JPEG encode + file writes, off the sample queue
     /// so ReplayKit delivery (and the UI being recorded) never waits on
     /// disk. Serial keeps frame files and manifest updates ordered.
@@ -173,9 +177,25 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // mid-recording, leaving manifest finished=false forever
             // and the main app with nothing to stitch (no return).
             let scale = min(1.0, Self.frameWidth / max(raw.extent.width, 1))
-            let ciImage = scale < 1
+            let scaled = scale < 1
                 ? raw.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 : raw
+            // replayd caps broadcast frames at 1920 on the long edge
+            // (884 wide on a 1320x2868 phone; verified on device, the
+            // mode plist fix did not lift it). The detail is gone
+            // before we see the frame, so recover text legibility with
+            // a mild luminance sharpen + contrast in the same render
+            // pass instead of upscaling and pretending it is original.
+            let ciImage = scaled
+                .applyingFilter("CISharpenLuminance", parameters: [
+                    kCIInputSharpnessKey: 0.55,
+                    kCIInputRadiusKey: 1.4,
+                ])
+                .applyingFilter("CIColorControls", parameters: [
+                    kCIInputContrastKey: 1.04,
+                    kCIInputSaturationKey: 1.03,
+                ])
+                .cropped(to: scaled.extent)
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
 
             frameCount += 1

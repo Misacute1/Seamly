@@ -1,6 +1,14 @@
 import SwiftUI
 import UIKit
 
+extension Font {
+    /// 浪漫雅圆 Serif (bundled, registered in Info.plist UIAppFonts).
+    /// Single weight; hierarchy comes from size and ink color.
+    static func seam(_ size: CGFloat) -> Font {
+        .custom("YaYuanSerif-Medium", size: size)
+    }
+}
+
 enum SeamStyle {
     static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
     static let ink = Color(white: 0.10)
@@ -121,6 +129,15 @@ struct SeamBackdrop: View {
                     .blur(radius: 70)
                     .offset(x: 140, y: -60)
                 Rectangle().fill(.ultraThinMaterial).opacity(0.55)
+                // 粉紫星光: a few soft sparkles under the frost.
+                ForEach(0..<14, id: \.self) { i in
+                    Image(systemName: "sparkle")
+                        .font(.system(size: CGFloat(8 + (i * 7) % 14)))
+                        .foregroundStyle(Color(red: 0.96, green: 0.55, blue: 0.78)
+                            .opacity(0.18 + Double(i % 4) * 0.06))
+                        .offset(x: CGFloat((i * 97) % 340 - 170),
+                                y: CGFloat((i * 173) % 640 - 320))
+                }
             }
         }
         .clipped()

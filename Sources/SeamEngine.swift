@@ -221,8 +221,21 @@ enum SeamEngine {
         // the bottom exclusion capped at a plausible tab-bar height.
         let shrunk = (top: bars.top,
                       bottom: min(bars.bottom, Int(Double(height) * 0.09)))
-        if shrunk.bottom != bars.bottom {
-            return attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort)
+        if shrunk.bottom != bars.bottom,
+           let shift = attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort) {
+            return shift
+        }
+        // Recording last resort: bar detection itself can be the
+        // failure (translucent chrome over a light list reads as
+        // content, or white rows read as chrome). A broken seam here
+        // falls into segment-join, which reuses the previous scroll
+        // step and repeats a chunk at the tail. One no-exclusion
+        // best-effort pass finds the true peak far more often than
+        // the reused step does. Screenshot batches keep the strict
+        // bar so unrelated shots still break into segments.
+        if bestEffort {
+            return attemptShift(a, b, bars: (top: 0, bottom: 0),
+                                relaxed: true, bestEffort: true)
         }
         return nil
     }

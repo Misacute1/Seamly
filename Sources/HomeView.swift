@@ -58,7 +58,7 @@ struct HomeView: View {
                         recordingPanel
 #endif
                         Text("连续截图时保留几行重叠内容，拼接会更准确。")
-                            .font(.footnote)
+                            .font(.seam(13))
                             .foregroundStyle(SeamStyle.secondaryInk)
                             .padding(.horizontal, 4)
                         bottomLinks
@@ -128,7 +128,7 @@ struct HomeView: View {
                             .frame(width: 34, height: 34)
                     } else {
                         Image(systemName: "rectangle.stack.fill")
-                            .font(.system(size: 26, weight: .semibold))
+                            .font(.seam(26))
                             .foregroundStyle(SeamStyle.blue)
                             .frame(width: 34, height: 34)
                     }
@@ -138,13 +138,13 @@ struct HomeView: View {
                         .scaledToFit()
                         .frame(width: 34, height: 34)
 #endif
-                    Text("Seamly").font(.system(size: 26, weight: .bold))
+                    Text("Seamly").font(.seam(26))
                 }
                 .foregroundStyle(SeamStyle.ink)
                 Spacer()
                 NavigationLink { HistoryView() } label: {
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.seam(17))
                         .foregroundStyle(SeamStyle.ink)
                         .frame(width: 44, height: 44)
                         .glassEffect(.clear.interactive(), in: .circle)
@@ -155,11 +155,11 @@ struct HomeView: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("拼图")
-                    .font(.system(size: 36, weight: .bold))
+                    .font(.seam(36))
                     .tracking(-1.2)
                     .foregroundStyle(SeamStyle.ink)
                 Text("识别连续截图，合成为一张长图")
-                    .font(.subheadline)
+                    .font(.seam(15))
                     .foregroundStyle(SeamStyle.secondaryInk)
             }
         }
@@ -170,10 +170,10 @@ struct HomeView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text("最近一批").font(.system(size: 20, weight: .semibold))
+                        Text("最近一批").font(.seam(20))
                         if batch.assets.count >= 2 {
                             Text("\(batch.assets.count) 张")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.seam(12))
                                 .foregroundStyle(SeamStyle.secondaryInk)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .glassEffect(.clear, in: .capsule)
@@ -181,9 +181,9 @@ struct HomeView: View {
                         }
                     }
                     if batch.assets.count >= 2 {
-                        Text(batch.dateRange).font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                        Text(batch.dateRange).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     } else {
-                        Text("自动从相册识别").font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                        Text("自动从相册识别").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 Spacer()
@@ -191,9 +191,9 @@ struct HomeView: View {
                     Button { toggleSelecting() } label: {
                         HStack(spacing: 5) {
                             Image(systemName: isSelecting ? "checkmark.circle.fill" : "checkmark.circle")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.seam(15))
                             Text(isSelecting ? (selectedIDs.isEmpty ? "完成" : "已选 \(selectedIDs.count)") : "选取")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.seam(14))
                         }
                         .foregroundStyle(isSelecting ? Color.white : SeamStyle.ink)
                         .padding(.horizontal, 14)
@@ -206,7 +206,7 @@ struct HomeView: View {
                     .accessibilityLabel(isSelecting ? "完成选取" : "选取图片")
                     Button { eraseSelectedOrClear() } label: {
                         Image(systemName: "eraser")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.seam(15))
                             .foregroundStyle(selectedIDs.isEmpty ? SeamStyle.ink : Color.white)
                             .frame(width: 38, height: 38)
                             .background(selectedIDs.isEmpty ? Color.clear : Color.red, in: Circle())
@@ -249,7 +249,7 @@ struct HomeView: View {
                                     .overlay(alignment: .topTrailing) {
                                         if isSelecting {
                                             Image(systemName: selectedIDs.contains(asset.localIdentifier) ? "checkmark.circle.fill" : "circle")
-                                                .font(.system(size: 24, weight: .semibold))
+                                                .font(.seam(24))
                                                 .foregroundStyle(selectedIDs.contains(asset.localIdentifier) ? SeamStyle.blue : Color.white)
                                                 .background(Circle().fill(Color.black.opacity(0.25)))
                                                 .padding(6)
@@ -285,9 +285,9 @@ struct HomeView: View {
             } else if batch.authorization == .denied || batch.authorization == .restricted {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("需要相册权限", systemImage: "photo.badge.exclamationmark")
-                        .font(.headline)
+                        .font(.seam(17))
                     Text("允许读取照片后，就能自动找出最近一批截图。")
-                        .font(.subheadline).foregroundStyle(SeamStyle.secondaryInk)
+                        .font(.seam(15)).foregroundStyle(SeamStyle.secondaryInk)
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } label: {
@@ -298,15 +298,15 @@ struct HomeView: View {
             } else {
                 HStack(spacing: 14) {
                     Image(systemName: "square.stack.3d.up")
-                        .font(.system(size: 25, weight: .light))
+                        .font(.seam(25))
                         .foregroundStyle(SeamStyle.ink)
                         .frame(width: 52, height: 52)
                         .glassEffect(.clear, in: .circle)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.seam(16))
                         Text("连续截几张屏幕，回来后自动识别")
-                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                            .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -361,7 +361,7 @@ struct HomeView: View {
 
     private var toolsPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("更多工具").font(.system(size: 20, weight: .semibold))
+            Text("更多工具").font(.seam(20))
             HStack(alignment: .top, spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
                     PhotosPicker(selection: $manualSelection, maxSelectionCount: 20,
@@ -377,7 +377,7 @@ struct HomeView: View {
                             manualSignature = ""
                         } label: {
                             Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.seam(14))
                                 .foregroundStyle(SeamStyle.blue)
                                 .frame(width: 34, height: 34)
                                 .glassEffect(.clear.interactive(), in: .circle)
@@ -414,7 +414,7 @@ struct HomeView: View {
             if showSeamDetail {
                 if seamShifts.isEmpty {
                     Text("先拼接一次截图，这里就能拖动滑杆调整接缝。")
-                        .font(.system(size: 15)).foregroundStyle(SeamStyle.secondaryInk)
+                        .font(.seam(15)).foregroundStyle(SeamStyle.secondaryInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                         .seamCard(radius: 18)
@@ -442,14 +442,14 @@ struct HomeView: View {
 #if !SEAMLY_PLUGIN
     private var recordingPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("录屏拼长图").font(.system(size: 20, weight: .semibold))
+            Text("录屏拼长图").font(.seam(20))
             HStack(alignment: .center, spacing: 14) {
                 BroadcastPickerButton()
                     .frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("点左边按钮开始录屏").font(.system(size: 16, weight: .semibold))
+                    Text("点左边按钮开始录屏").font(.seam(16))
                     Text("切到要拼的页面慢慢往下滚，滚完点顶部红条停止，再回到 Seamly 就自动拼成长图。")
-                        .font(.system(size: 13)).foregroundStyle(SeamStyle.secondaryInk)
+                        .font(.seam(13)).foregroundStyle(SeamStyle.secondaryInk)
                 }
                 Spacer()
             }
@@ -457,14 +457,14 @@ struct HomeView: View {
             .seamCard(radius: 18)
             HStack(alignment: .top, spacing: 10) {
                 Text(recordingStatus.isEmpty ? recordingStatusText() : recordingStatus)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.seam(13))
                     .foregroundStyle(SeamStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("检查录屏") {
                     Task { await refreshAndMaybeAutoStitch() }
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .font(.seam(13))
                 .disabled(isWorking)
             }
             .padding(.horizontal, 4)
@@ -535,10 +535,10 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.left.forwardslash.chevron.right")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text("GitHub").font(.system(size: 16, weight: .semibold))
+                        .font(.seam(15))
+                    Text("GitHub").font(.seam(16))
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.seam(11))
                         .foregroundStyle(SeamStyle.tertiaryInk)
                 }
                 .foregroundStyle(SeamStyle.ink)
@@ -559,10 +559,10 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "bubble.left.and.bubble.right")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text("QQ").font(.system(size: 16, weight: .semibold))
+                        .font(.seam(15))
+                    Text("QQ").font(.seam(16))
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.seam(11))
                         .foregroundStyle(SeamStyle.tertiaryInk)
                 }
                 .foregroundStyle(SeamStyle.ink)
@@ -583,7 +583,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("自动对齐重叠内容")
                         Text("识别相邻截图的相同区域，减少错位")
-                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                            .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 .tint(SeamStyle.blue)
@@ -591,7 +591,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("打开时自动拼接最近一批")
                         Text("配合 Seal 空间客应用等只能打开软件的捷径：打开即自动拼好存相册，同一批不会重复拼")
-                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                            .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
                 .tint(SeamStyle.blue)
@@ -603,7 +603,7 @@ struct HomeView: View {
                     PhotosPicker(selection: $backgroundPickerItem, matching: .images) {
                         HStack(spacing: 8) {
                             Image(systemName: "photo")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.seam(15))
                             Text(customBackgroundRevision > 0 ? "更换背景图片" : "选择背景图片")
                         }
                         .foregroundStyle(SeamStyle.ink)
@@ -625,7 +625,7 @@ struct HomeView: View {
                         Slider(value: $customBackgroundBlur, in: 0...40, step: 1)
                             .tint(SeamStyle.blue)
                         Text("选一张图当背景，磨砂后从液态玻璃卡片里透出来。0 是原图，越大越糊。")
-                            .font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                            .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 } header: {
                     Text("自定义背景")
@@ -656,9 +656,9 @@ struct HomeView: View {
     private func resultPanel(_ image: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("拼接完成").font(.system(size: 20, weight: .semibold))
+                Text("拼接完成").font(.seam(20))
                 Spacer()
-                Text(resultSize).font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                Text(resultSize).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
             }
             ZStack(alignment: .topTrailing) {
                 ScrollView(.vertical) {
@@ -671,7 +671,7 @@ struct HomeView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
                 Button { previewRoute = SeamPreviewRoute(content: .seamed(image, resultURL, seamDetail)) } label: {
                     Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.seam(13))
                         .foregroundStyle(SeamStyle.ink)
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .glassEffect(.clear.interactive(), in: Capsule())
@@ -706,7 +706,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(seamShifts.count > 1 ? "接缝 \(index + 1) 位移" : "接缝位移")
-                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+                            .font(.seam(17)).foregroundStyle(SeamStyle.ink)
                         Spacer()
                         Text("\(Int(seamShifts[index].rounded()))")
                             .font(.system(size: 17, weight: .semibold).monospacedDigit()).foregroundStyle(SeamStyle.blue)
@@ -730,7 +730,7 @@ struct HomeView: View {
                 }
             }
             Text("拖动滑杆或点加减微调，预览实时更新，保存与分享使用调整后的结果。")
-                .font(.system(size: 14)).foregroundStyle(SeamStyle.secondaryInk)
+                .font(.seam(14)).foregroundStyle(SeamStyle.secondaryInk)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -740,10 +740,10 @@ struct HomeView: View {
 
     private var shortcutHelpPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("一键自动拼接").font(.system(size: 17, weight: .semibold)).foregroundStyle(SeamStyle.ink)
-            Text("Seal / 原生安装").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+            Text("一键自动拼接").font(.seam(17)).foregroundStyle(SeamStyle.ink)
+            Text("Seal / 原生安装").font(.seam(15)).foregroundStyle(SeamStyle.ink)
             Text("Seal 签名是原生安装，快捷指令里直接搜「拼接最近截图」动作加上，后台拼、只弹横幅、不打开软件。不要用打开网址的方式，那会把软件拉到前台。")
-                .font(.system(size: 14)).foregroundStyle(SeamStyle.secondaryInk)
+                .font(.seam(14)).foregroundStyle(SeamStyle.secondaryInk)
             Text("seamly://auto-stitch")
                 .font(.system(size: 13).monospaced())
                 .foregroundStyle(SeamStyle.secondaryInk)
@@ -759,7 +759,7 @@ struct HomeView: View {
                 GlassActionLabel(title: copiedSealURL ? "已复制 Seal 地址" : "复制 Seal / 原生地址", icon: "doc.on.doc")
             }
             .buttonStyle(.plain)
-            Text("Gnoix 容器").font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+            Text("Gnoix 容器").font(.seam(15)).foregroundStyle(SeamStyle.ink)
             Text("gnoix://livecontainer-launch?bundle-id=com.seamly.yeye&open-url=c2VhbWx5Oi8vYXV0by1zdGl0Y2g=")
                 .font(.system(size: 13).monospaced())
                 .foregroundStyle(SeamStyle.secondaryInk)
@@ -776,10 +776,10 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 8) {
-                Text("1. 打开「快捷指令」，新建快捷指令").font(.system(size: 15))
-                Text("2. Seal / 原生：搜索「拼接最近截图」，添加这个动作（不要加 URL、不要加打开 URL）").font(.system(size: 15))
-                Text("3. Gnoix 容器才用地址：添加「URL」粘贴第二个地址，再添加「打开 URL」").font(.system(size: 15))
-                Text("4. 把这个快捷指令绑到控制中心，点一下自动拼接最近截图").font(.system(size: 15))
+                Text("1. 打开「快捷指令」，新建快捷指令").font(.seam(15))
+                Text("2. Seal / 原生：搜索「拼接最近截图」，添加这个动作（不要加 URL、不要加打开 URL）").font(.seam(15))
+                Text("3. Gnoix 容器才用地址：添加「URL」粘贴第二个地址，再添加「打开 URL」").font(.seam(15))
+                Text("4. 把这个快捷指令绑到控制中心，点一下自动拼接最近截图").font(.seam(15))
             }
             .foregroundStyle(SeamStyle.secondaryInk)
             Button {
@@ -839,7 +839,7 @@ struct HomeView: View {
             VStack(spacing: 14) {
                 ProgressView(value: progress).frame(width: 180).tint(SeamStyle.blue)
                 Text(stage).font(.subheadline.weight(.semibold))
-                Text("正在本机处理截图").font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                Text("正在本机处理截图").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
             }
             .padding(.horizontal, 28).padding(.vertical, 24)
             .seamCard(radius: 24)
@@ -1013,7 +1013,7 @@ private struct GlassActionLabel: View {
         HStack(spacing: 8) {
             if loading { ProgressView() }
             else { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
-            Text(title).font(.system(size: 16, weight: .semibold))
+            Text(title).font(.seam(16))
         }
         .foregroundStyle(SeamStyle.ink)
         .frame(maxWidth: .infinity, minHeight: 50)
@@ -1031,21 +1031,21 @@ private struct DashboardTile: View {
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .medium))
+                .font(.seam(17))
                 .foregroundStyle(SeamStyle.ink)
                 .frame(width: 38, height: 38)
                 .glassEffect(.clear, in: .circle)
             VStack(alignment: .center, spacing: 3) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+                Text(title).font(.seam(16)).foregroundStyle(SeamStyle.ink)
                     .multilineTextAlignment(.center)
-                Text(subtitle).font(.caption).foregroundStyle(SeamStyle.secondaryInk)
+                Text(subtitle).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 104, alignment: .center)
         .overlay(alignment: .topTrailing) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.seam(11))
                 .foregroundStyle(SeamStyle.tertiaryInk)
                 .padding(12)
                 .allowsHitTesting(false)
