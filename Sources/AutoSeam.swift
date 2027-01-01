@@ -6,7 +6,8 @@ import UserNotifications
 /// Shared auto-stitch pipeline used by the AppIntent (native install),
 /// the seamly://auto-stitch URL (container launch passthrough),
 /// and the minimal auto screen. Takes the newest screenshot batch,
-/// stitches it, saves to history + Photos, and posts a notification.
+/// stitches it, saves to history, attempts a Photos write when authorized,
+/// and posts a notification that reflects the actual save result.
 enum AutoSeamService {
     @MainActor
     static func run() async throws -> String {
@@ -24,14 +25,22 @@ enum AutoSeamService {
         guard let data = uiImage.pngData() else { throw SeamInputError.renderFailed }
         let url = try SeamHistory.save(data, fileExtension: "png")
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        var photoSaveNote: String
         if status == .authorized || status == .limited {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                }
+                photoSaveNote = "已存入相册。"
+            } catch {
+                photoSaveNote = "已保存在 Seamly 历史，但未能写入相册。"
             }
+        } else {
+            photoSaveNote = "已保存在 Seamly 历史；未获相册写入授权。"
         }
         let message = seamed.usedCount < count
-            ? "已自动折断不连续截图，拼接连续段 \(seamed.usedCount) / \(count) 张，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
-            : "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
+            ? "已自动折断不连续截图，拼接连续段 \(seamed.usedCount) / \(count) 张，长图 \(seamed.image.width)×\(seamed.image.height)。\(photoSaveNote)"
+            : "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)。\(photoSaveNote)"
         await notify(title: "Seamly 拼接完成", body: message)
         return message
     }
@@ -55,7 +64,7 @@ enum AutoSeamService {
 /// system; inside LC use the livecontainer-launch URL path instead.
 struct SeamLatestIntent: AppIntent {
     static var title: LocalizedStringResource = "拼接最近截图"
-    static var description = IntentDescription("自动找出最近一批截图，拼接成长图并存入相册，不打开 Seamly。")
+    static var description = IntentDescription("自动找出最近一批截图，拼接成长图并保存结果，不打开 Seamly。")
     static var openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult {

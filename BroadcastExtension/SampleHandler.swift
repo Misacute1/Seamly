@@ -39,8 +39,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// user has scrolled far.
     private static let earlyInterval: TimeInterval = 0.3
     private static let earlyWindow: TimeInterval = 2.0
-    /// Saved-frame width. 900 keeps text crisp in the stitched output
-    /// and renders/encodes ~30% cheaper than the previous 1080.
+    /// Maximum saved-frame width. This only downsamples larger ReplayKit
+    /// buffers; smaller source frames keep their original pixel dimensions.
     private static let frameWidth: CGFloat = 1320
     /// Hard stop so a forgotten recording does not fill the container.
     private static let maxDuration: TimeInterval = 300
@@ -65,6 +65,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var finished = false
     private var writeFailures = 0
     private var rawFrameSize = ""
+    private var savedFrameSize = ""
     private var container: URL?
 
     override init() {
@@ -83,6 +84,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastHeartbeatAt = .distantPast
         frameCount = 0
         lastSignature = []
+        rawFrameSize = ""
+        savedFrameSize = ""
         finished = false
         container = SeamlyAppGroup.container
         guard let container else {
@@ -177,6 +180,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 ? raw.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 : raw
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
+            savedFrameSize = "\(cgImage.width)x\(cgImage.height)"
 
             frameCount += 1
             lastSignature = signature
@@ -240,6 +244,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             "frames": frames ?? frameCount,
             "writeFailures": writeFailures,
             "rawFrameSize": rawFrameSize,
+            "savedFrameSize": savedFrameSize,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
             "appGroup": SeamlyAppGroup.identifier,

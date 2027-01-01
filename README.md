@@ -8,16 +8,18 @@
 
 原图画质 · 无缝对齐 · 无广告 · 无水印 · 全部本机处理
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-2.5%20(build%2061)-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.5)
+[![公开版本](https://img.shields.io/badge/%E5%85%AC%E5%BC%80%E7%89%88%E6%9C%AC-2.4-7ab8e6?style=flat-square)](https://github.com/Misacute1/Seamly/releases/tag/v2.4)
 [![系统](https://img.shields.io/badge/iOS-26.0%2B-9fd0f2?style=flat-square)](#安装)
 [![Bundle ID](https://img.shields.io/badge/Bundle%20ID-com.seamly.yeye-bfe3f7?style=flat-square)](#安装)
 [![安装包](https://img.shields.io/badge/IPA-%E6%9C%AA%E7%AD%BE%E5%90%8D-e8f4fc?style=flat-square)](#安装)
 
-[下载正式版 Seamly.ipa](https://github.com/Misacute1/Seamly/releases/download/v2.5/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
+[下载公开版 Seamly.ipa（v2.4）](https://github.com/Misacute1/Seamly/releases/download/v2.4/Seamly.ipa) · [使用说明](#使用说明) · [URL 调用](#url-调用) · [快捷指令与控制中心](#快捷指令与控制中心) · [常见问题](#常见问题)
 
 </div>
 
 ---
+
+> 当前公开版是 v2.4。v2.5 已撤下，仓库里的 2.5 源码和测试构建不代表可下载的正式版。
 
 Seamly 会自动找到你最近截的一批截图，识别相邻两张之间重叠的内容，
 把它们无缝对齐拼成一张长图。识别与拼接全部在本机完成，不上传任何图片。
@@ -54,7 +56,9 @@ Seamly 会自动找到你最近截的一批截图，识别相邻两张之间重�
 **签名注意事项（重要）**：签名时请**保留扩展**（包内有「拼图录屏」广播扩展，别让签名工具去掉 PlugIns），主软件和扩展要**勾同一个 App Group 共享组**，否则录屏帧写不进去、停录后无返回。共享组名字不用对齐软件写死的那个，Seamly 会自动识别签名实际给的组（包括 Seal 的替代组），只要主软件和扩展是同一个组即可。
 
 
-## 2.5 更新
+## 2.5 开发记录（未发布）
+
+以下内容属于撤下的 2.5 开发线，不属于当前公开版 v2.4。
 
 - **卡片真液态玻璃**：首页卡片、工具四卡、按钮全部换成和系统菜单（保存到照片 / 分享 / 删除那种胶囊）同款的 clear 液态玻璃，去掉以前的白底和白色染色，边缘折射、背景透出来，不再是白板一块
 - **磨砂背景**：默认背景改成淡淡的粉蓝紫磨砂，不花；卡片浮在上面有东西可折射
@@ -240,7 +244,9 @@ Seamly 自签装到桌面后，打开「快捷指令」App，新建快捷指令�
 
 ## 版本说明
 
-**2.5 正式版（build 61，液态玻璃卡片 + 磨砂背景 + 自定义图片背景）**
+**当前公开版：2.4（build 60）**，见 [GitHub Releases](https://github.com/Misacute1/Seamly/releases/tag/v2.4)。
+
+**源码版本：2.5（build 68，未发布）**。最新源码的真机验证尚未完成；不要把当前源码构建当作已验证的公开版。
 
 - 正式更名 **Seamly**，Bundle ID `com.seamly.yeye`，全新白底蓝白液态玻璃图标。
 

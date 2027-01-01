@@ -489,14 +489,17 @@ struct HomeView: View {
         guard let beat = RecordingStitch.heartbeat() else {
             return "扩展还没被拉起过：点左边按钮，在系统弹窗里选「拼图录屏」开始录。录过还没这行变化，就是签名把扩展挡住了。当前组：\(RecordingStitch.appGroup)。主包名：\(mainID)。"
         }
+        let dimensions = beat.rawFrameSize.isEmpty
+            ? ""
+            : "，采样 \(beat.rawFrameSize) / 保存 \(beat.savedFrameSize.isEmpty ? "待生成" : beat.savedFrameSize)"
         if let info = RecordingStitch.latestSessionInfo() {
             if info.finished || info.age > 20 {
-                return "有录屏待拼接：\(info.frameCount) 帧，点检查录屏。"
+                return "有录屏待拼接：\(info.frameCount) 帧\(dimensions)，点检查录屏。"
             }
-            return "录屏进行中或刚停止：已录 \(info.frameCount) 帧。"
+            return "录屏进行中或刚停止：已录 \(info.frameCount) 帧\(dimensions)。"
         }
         let mins = max(0, Int(beat.age / 60))
-        return "扩展上次运行在 \(mins) 分钟前（阶段 \(beat.stage)，\(beat.frames) 帧\(beat.writeFailures > 0 ? "，写失败 \(beat.writeFailures) 次" : "")），暂无待拼接录屏。"
+        return "扩展上次运行在 \(mins) 分钟前（阶段 \(beat.stage)，\(beat.frames) 帧\(dimensions)\(beat.writeFailures > 0 ? "，写失败 \(beat.writeFailures) 次" : "")），暂无待拼接录屏。"
     }
 
     private func stitchPendingRecording(_ session: RecordingStitch.PendingSession) async {

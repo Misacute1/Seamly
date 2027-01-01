@@ -30,6 +30,8 @@ enum RecordingStitch {
         let stage: String
         let frames: Int
         let writeFailures: Int
+        let rawFrameSize: String
+        let savedFrameSize: String
         let age: TimeInterval
         let extensionBundleID: String
     }
@@ -48,6 +50,8 @@ enum RecordingStitch {
             stage: json["stage"] as? String ?? "?",
             frames: json["frames"] as? Int ?? 0,
             writeFailures: json["writeFailures"] as? Int ?? 0,
+            rawFrameSize: json["rawFrameSize"] as? String ?? "",
+            savedFrameSize: json["savedFrameSize"] as? String ?? "",
             age: Date().timeIntervalSince1970 - at,
             extensionBundleID: json["extensionBundleID"] as? String ?? "")
     }
