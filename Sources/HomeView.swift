@@ -31,6 +31,7 @@ struct HomeView: View {
     @State private var isSelecting = false
     @State private var selectedIDs: Set<String> = []
     @State private var recordingStatus = ""
+    @State private var chrome = ScrollChromeTracker()
     @State private var backgroundPickerItem: PhotosPickerItem?
     @AppStorage("customBackgroundRevision") private var customBackgroundRevision = 0
     @AppStorage("customBackgroundBlur") private var customBackgroundBlur = 18.0
@@ -68,6 +69,26 @@ struct HomeView: View {
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y
+                } action: { oldOffset, newOffset in
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        chrome.update(oldOffset: oldOffset, newOffset: newOffset)
+                    }
+                }
+                // Single floating square glass button: browsing down
+                // hides it, scrolling back up shows it again.
+                if chrome.visible {
+                    NavigationLink { HistoryView() } label: {
+                        FloatingSquareButtonLabel(icon: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("拼接历史")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 28)
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+                }
                 if isWorking { progressOverlay }
             }
             .environment(\.colorScheme, .light)

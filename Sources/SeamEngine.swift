@@ -44,6 +44,34 @@ enum SeamEngine {
         }
 
         var shifts: [Int] = []
+        if align, recording {
+            // Recording frames are one continuous scroll: collect every
+            // pair's candidate peaks first, then choose the whole shift
+            // sequence by dynamic programming with velocity continuity.
+            // Falls through to the segment logic below if any pair has
+            // no candidates at all.
+            guard var previous = signature(images[0]) else { throw SeamInputError.renderFailed }
+            var allCandidates: [[(shift: Int, score: Double)]] = []
+            for index in 1..<images.count {
+                guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
+                allCandidates.append(
+                    estimateCandidates(previous, current, relaxed: true, bestEffort: true).peaks)
+                previous = current
+            }
+            // A lone first frame whose best peak still scores badly is
+            // the picker transition, not page content: drop it.
+            var start = 0
+            if images.count > 2, let firstBest = allCandidates.first?.map(\.score).min(),
+               firstBest > 14 {
+                start = 1
+            }
+            if let sequence = sequenceShifts(Array(allCandidates[start...])) {
+                let range = start..<images.count
+                var result = try render(Array(images[range]), shifts: sequence)
+                result.usedRange = range
+                return result
+            }
+        }
         if align {
             // Stream signatures pairwise: only the previous signature stays
             // in memory, so a 15-20 shot batch does not retain every
@@ -196,10 +224,23 @@ enum SeamEngine {
         let bandHeight: Int
     }
 
+    /// One pair's distinct candidate peaks, best score first. Recording
+    /// sequences pick a path through these with velocity continuity
+    /// instead of committing to each pair's greedy best peak.
+    private struct ShiftCandidates {
+        let shift: Int?
+        let peaks: [(shift: Int, score: Double)]
+    }
+
     private static func estimateShift(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> Int? {
+        estimateCandidates(a, b, relaxed: relaxed, bestEffort: bestEffort).shift
+    }
+
+    private static func estimateCandidates(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> ShiftCandidates {
         let height = a.height
         let bars = fixedBars(a, b)
-        if let shift = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort) { return shift }
+        let first = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort)
+        if first.shift != nil { return first }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
         // the header look like content, so blurred overlay rows pollute the
@@ -209,9 +250,9 @@ enum SeamEngine {
         // reliability bar applies, so wrong order / no overlap still fail.
         let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
-        if expanded.top != bars.top || expanded.bottom != bars.bottom,
-           let shift = attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort) {
-            return shift
+        if expanded.top != bars.top || expanded.bottom != bars.bottom {
+            let retry = attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return retry }
         }
         // Opposite failure: the bottom bar is over-detected (white list
         // rows above the tab bar look identical), which shrinks the
@@ -221,9 +262,9 @@ enum SeamEngine {
         // the bottom exclusion capped at a plausible tab-bar height.
         let shrunk = (top: bars.top,
                       bottom: min(bars.bottom, Int(Double(height) * 0.09)))
-        if shrunk.bottom != bars.bottom,
-           let shift = attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort) {
-            return shift
+        if shrunk.bottom != bars.bottom {
+            let retry = attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return retry }
         }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as
@@ -237,23 +278,24 @@ enum SeamEngine {
             return attemptShift(a, b, bars: (top: 0, bottom: 0),
                                 relaxed: true, bestEffort: true)
         }
-        return nil
+        return ShiftCandidates(shift: nil, peaks: first.peaks)
     }
 
     private static func attemptShift(_ a: Signature, _ b: Signature,
                                      bars: (top: Int, bottom: Int),
                                      relaxed: Bool = false,
-                                     bestEffort: Bool = false) -> Int? {
+                                     bestEffort: Bool = false) -> ShiftCandidates {
         let height = a.height
         let minBand = max(64, height / 28)
         // The visible content overlap must leave a usable band between the
         // fixed header of the second shot and the fixed footer of the first.
         let maxShift = height - bars.top - bars.bottom - minBand
         let minShift = bestEffort ? 0 : max(24, height / 80)
-        guard maxShift > minShift else { return nil }
+        guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
 
-        if let same = score(a, b, shift: 0, bars: bars, rowStep: 2), same.value < (bestEffort ? 2.5 : 0.8) {
-            return 0
+        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2)?.value
+        if let sameScore, sameScore < (bestEffort ? 2.5 : 0.8), !bestEffort {
+            return ShiftCandidates(shift: 0, peaks: [(0, sameScore)])
         }
 
         var coarse: [(score: Double, shift: Int)] = []
@@ -269,7 +311,7 @@ enum SeamEngine {
         var seeds: [Int] = []
         for candidate in coarse where !seeds.contains(where: { abs($0 - candidate.shift) < peakSeparation }) {
             seeds.append(candidate.shift)
-            if seeds.count == 8 { break }
+            if seeds.count == 10 { break }
         }
 
         var refined: [(score: Double, shift: Int, detailRatio: Double)] = []
@@ -281,7 +323,19 @@ enum SeamEngine {
             }
         }
         refined.sort { $0.score < $1.score }
-        guard let best = refined.first else { return nil }
+        guard let best = refined.first else { return ShiftCandidates(shift: nil, peaks: []) }
+        // Distinct candidate peaks for sequence-level selection.
+        var peaks: [(shift: Int, score: Double)] = []
+        for candidate in refined where candidate.detailRatio > 0.003
+            && !peaks.contains(where: { abs($0.shift - candidate.shift) < peakSeparation }) {
+            peaks.append((candidate.shift, candidate.score))
+            if peaks.count == 8 { break }
+        }
+        if bestEffort, let sameScore, sameScore < 2.5,
+           !peaks.contains(where: { $0.shift == 0 }) {
+            peaks.append((0, sameScore))
+            peaks.sort { $0.score < $1.score }
+        }
         let second = refined.first(where: { abs($0.shift - best.shift) >= peakSeparation })?.score
             ?? .greatestFiniteMagnitude
         let margin = second - best.score
@@ -295,16 +349,55 @@ enum SeamEngine {
             // reliable even above the absolute score bar.
             || (best.score < 12.0 && best.detailRatio > 0.012
                 && second > best.score * 1.8)
-        if reliable { return best.shift }
+        if reliable { return ShiftCandidates(shift: best.shift, peaks: peaks) }
         // Recording sequence: frames are known consecutive scroll steps,
         // so the best-scoring peak is the shift even when repeated rows
         // make the margin small. Rejecting it breaks the chain and the
         // segment logic used to drop the top of the page. A wrong-by-
         // one-row peak costs one row; a break costs whole screens.
         if bestEffort, best.detailRatio > 0.003 {
-            return best.shift
+            return ShiftCandidates(shift: best.shift, peaks: peaks)
         }
-        return nil
+        return ShiftCandidates(shift: nil, peaks: peaks)
+    }
+
+    /// Recording sequence selection: dynamic programming over each
+    /// pair's candidate peaks. Cost is the match score plus a velocity
+    /// continuity term, 1.5·|log((shift+40)/(prev+40))| — scroll steps
+    /// change smoothly frame to frame, so an alias peak one repeated
+    /// row away loses to the true peak even when their scores tie.
+    /// Greedy per-pair picking cannot use that information.
+    private static func sequenceShifts(_ candidates: [[(shift: Int, score: Double)]]) -> [Int]? {
+        guard !candidates.isEmpty, candidates.allSatisfy({ !$0.isEmpty }) else { return nil }
+        var costs = candidates[0].map { $0.score }
+        var back: [[Int]] = []
+        for index in 1..<candidates.count {
+            var nextCosts: [Double] = []
+            var nextBack: [Int] = []
+            for candidate in candidates[index] {
+                var bestCost = Double.greatestFiniteMagnitude
+                var bestPrev = 0
+                for (prevIndex, prev) in candidates[index - 1].enumerated() {
+                    let continuity = 1.5 * abs(log(Double(candidate.shift + 40) / Double(prev.shift + 40)))
+                    let cost = costs[prevIndex] + candidate.score + continuity
+                    if cost < bestCost {
+                        bestCost = cost
+                        bestPrev = prevIndex
+                    }
+                }
+                nextCosts.append(bestCost)
+                nextBack.append(bestPrev)
+            }
+            costs = nextCosts
+            back.append(nextBack)
+        }
+        var pick = costs.enumerated().min(by: { $0.element < $1.element })?.offset ?? 0
+        var shifts = [candidates[candidates.count - 1][pick].shift]
+        for index in stride(from: back.count - 1, through: 0, by: -1) {
+            pick = back[index][pick]
+            shifts.append(candidates[index][pick].shift)
+        }
+        return shifts.reversed()
     }
 
     /// Detects fixed top/bottom bars: rows that are (nearly) identical at the
@@ -367,20 +460,27 @@ enum SeamEngine {
 
     private struct Signature {
         let gray: [UInt8]
+        /// Interleaved RGB, 3 bytes per sample pixel. Colour separates
+        /// repeated list rows whose avatars/icons differ only in hue —
+        /// in grayscale those rows alias to peaks one row apart and the
+        /// seam lands a whole row off (measured on periodic-row lists:
+        /// grayscale greedy missed most seams, RGB + sequence DP hit
+        /// them; real screenshots unchanged 1278/1613/2093/1099).
+        let rgb: [UInt8]
         let edges: [UInt8]
         let width: Int
         let height: Int
     }
 
     private static func signature(_ image: CGImage) -> Signature? {
-        let sampleWidth = min(120, image.width)
+        let sampleWidth = min(96, image.width)
         let sampleHeight = image.height
-        var gray = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
-        let drawn = gray.withUnsafeMutableBytes { buffer -> Bool in
+        var rgba = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 4)
+        let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(data: buffer.baseAddress, width: sampleWidth, height: sampleHeight,
-                                          bitsPerComponent: 8, bytesPerRow: sampleWidth,
-                                          space: CGColorSpaceCreateDeviceGray(),
-                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+                                          bitsPerComponent: 8, bytesPerRow: sampleWidth * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
             context.interpolationQuality = .low
             // No flip transform: drawing the CGImage directly leaves the
             // bitmap rows in top-to-bottom image order. The previous
@@ -391,6 +491,15 @@ enum SeamEngine {
             return true
         }
         guard drawn else { return nil }
+        var gray = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
+        var rgb = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 3)
+        for p in 0..<(sampleWidth * sampleHeight) {
+            let r = Int(rgba[p * 4]), g = Int(rgba[p * 4 + 1]), b = Int(rgba[p * 4 + 2])
+            gray[p] = UInt8((r + g + b) / 3)
+            rgb[p * 3] = rgba[p * 4]
+            rgb[p * 3 + 1] = rgba[p * 4 + 1]
+            rgb[p * 3 + 2] = rgba[p * 4 + 2]
+        }
         var edges = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
         for y in 1..<sampleHeight {
             let row = y * sampleWidth
@@ -401,7 +510,7 @@ enum SeamEngine {
                 edges[p] = UInt8(min(255, dx + dy))
             }
         }
-        return Signature(gray: gray, edges: edges, width: sampleWidth, height: sampleHeight)
+        return Signature(gray: gray, rgb: rgb, edges: edges, width: sampleWidth, height: sampleHeight)
     }
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int,
@@ -423,8 +532,8 @@ enum SeamEngine {
         var weightSum: Int64 = 0
         var detail = 0
         var samples = 0
-        a.gray.withUnsafeBufferPointer { aGray in
-        b.gray.withUnsafeBufferPointer { bGray in
+        a.rgb.withUnsafeBufferPointer { aRGB in
+        b.rgb.withUnsafeBufferPointer { bRGB in
         a.edges.withUnsafeBufferPointer { aEdges in
         b.edges.withUnsafeBufferPointer { bEdges in
             for y in stride(from: lo, to: hi, by: rowStep) {
@@ -439,7 +548,12 @@ enum SeamEngine {
                     if edge > 16 { detail += 1 }
                     samples += 1
                     let weight = Int64(16 + min(edge, 64))
-                    let tone = min(48, abs(Int(aGray[ai]) - Int(bGray[bi])))
+                    // Mean per-channel difference: hue-only differences
+                    // (coloured avatars on repeated rows) still count.
+                    let channelDiff = abs(Int(aRGB[ai * 3]) - Int(bRGB[bi * 3]))
+                        + abs(Int(aRGB[ai * 3 + 1]) - Int(bRGB[bi * 3 + 1]))
+                        + abs(Int(aRGB[ai * 3 + 2]) - Int(bRGB[bi * 3 + 2]))
+                    let tone = min(48, channelDiff / 3)
                     let gradient = min(48, abs(aEdge - bEdge))
                     total += Int64(10 * tone + 7 * gradient) * weight
                     weightSum += weight

@@ -9,6 +9,7 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var query = ""
     @State private var statusText: String?
+    @State private var chrome = ScrollChromeTracker()
     @Environment(\.dismiss) private var dismiss
 
     private var filtered: [SeamRecord] {
@@ -69,13 +70,36 @@ struct HistoryView: View {
                         .padding(.top, 128)
                         .padding(.bottom, 32)
                     }
+                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                        geometry.contentOffset.y
+                    } action: { oldOffset, newOffset in
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            chrome.update(oldOffset: oldOffset, newOffset: newOffset)
+                        }
+                    }
                 }
             }
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .topLeading) {
+            // Browsing down collapses the wide floating title bar into a
+            // single small square glass button; scrolling back up (or
+            // reaching the top) expands it again.
+            if !chrome.visible && !records.isEmpty {
+                Button { dismiss() } label: {
+                    FloatingSquareButtonLabel(icon: "chevron.left")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("返回")
+                .padding(.leading, 16)
+                .padding(.top, 56)
+                .transition(.scale(scale: 0.7).combined(with: .opacity))
+            }
+        }
         .overlay(alignment: .top) {
+            if chrome.visible || records.isEmpty {
             HStack(spacing: 10) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
@@ -93,6 +117,8 @@ struct HistoryView: View {
             .seamCard(radius: 28)
             .padding(.horizontal, 16)
             .padding(.top, 56)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .onAppear { records = SeamHistory.load() }
         .fullScreenCover(item: $selected) { record in

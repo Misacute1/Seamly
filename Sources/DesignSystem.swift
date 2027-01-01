@@ -92,6 +92,48 @@ extension View {
     }
 }
 
+/// Scroll-direction chrome visibility: browsing down (offset growing)
+/// collapses the floating chrome, scrolling back up shows it again.
+/// Near the top it is always visible. A small accumulated threshold
+/// keeps jitter and rubber-banding from flickering the button.
+struct ScrollChromeTracker {
+    private(set) var visible = true
+    private var accumulated: CGFloat = 0
+
+    mutating func update(oldOffset: CGFloat, newOffset: CGFloat) {
+        if newOffset < 70 {
+            visible = true
+            accumulated = 0
+            return
+        }
+        let delta = newOffset - oldOffset
+        if (delta > 0) != (accumulated > 0) { accumulated = 0 }
+        accumulated += delta
+        if accumulated > 18 {
+            visible = false
+            accumulated = 0
+        } else if accumulated < -18 {
+            visible = true
+            accumulated = 0
+        }
+    }
+}
+
+/// Single floating square glass button (48×48, rounded square — not a
+/// capsule, not a circle). Shown/hidden by ScrollChromeTracker.
+struct FloatingSquareButtonLabel: View {
+    let icon: String
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(SeamStyle.ink)
+            .frame(width: 48, height: 48)
+            .seamCard(radius: 14, interactive: true)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
 /// Frosted backdrop. Default is a quiet pale wash (soft pink / blue /
 /// lavender blobs under frost, deliberately not busy) so the clear
 /// cards have something to refract. With a custom image the image is
