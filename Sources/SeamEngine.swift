@@ -92,7 +92,10 @@ enum SeamEngine {
                 var joined: [Int] = []
                 for segment in segments[start...] {
                     if !joined.isEmpty || (start > 0 && segment.range.lowerBound > 1) {
-                        joined.append(height)
+                        // Never stack a whole frame (repeats a full
+                        // screen at the tail); reuse the last known
+                        // scroll step as the seam estimate.
+                        joined.append(joined.last ?? segment.shifts.first ?? height * 2 / 3)
                     }
                     joined.append(contentsOf: segment.shifts)
                 }
@@ -221,10 +224,10 @@ enum SeamEngine {
         // The visible content overlap must leave a usable band between the
         // fixed header of the second shot and the fixed footer of the first.
         let maxShift = height - bars.top - bars.bottom - minBand
-        let minShift = max(24, height / 80)
+        let minShift = bestEffort ? 0 : max(24, height / 80)
         guard maxShift > minShift else { return nil }
 
-        if let same = score(a, b, shift: 0, bars: bars, rowStep: 2), same.value < 0.8 {
+        if let same = score(a, b, shift: 0, bars: bars, rowStep: 2), same.value < (bestEffort ? 2.5 : 0.8) {
             return 0
         }
 
@@ -268,7 +271,7 @@ enum SeamEngine {
         // make the margin small. Rejecting it breaks the chain and the
         // segment logic used to drop the top of the page. A wrong-by-
         // one-row peak costs one row; a break costs whole screens.
-        if bestEffort, best.score < 22.0, best.detailRatio > 0.008 {
+        if bestEffort, best.detailRatio > 0.003 {
             return best.shift
         }
         return nil

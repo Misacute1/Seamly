@@ -138,7 +138,7 @@ struct HomeView: View {
                         .scaledToFit()
                         .frame(width: 34, height: 34)
 #endif
-                    Text("Seamly").font(.system(size: 20, weight: .bold))
+                    Text("Seamly").font(.system(size: 26, weight: .bold))
                 }
                 .foregroundStyle(SeamStyle.ink)
                 Spacer()
