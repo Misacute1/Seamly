@@ -209,8 +209,20 @@ enum SeamEngine {
         // reliability bar applies, so wrong order / no overlap still fail.
         let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
-        if expanded.top != bars.top || expanded.bottom != bars.bottom {
-            return attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort)
+        if expanded.top != bars.top || expanded.bottom != bars.bottom,
+           let shift = attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort) {
+            return shift
+        }
+        // Opposite failure: the bottom bar is over-detected (white list
+        // rows above the tab bar look identical), which shrinks the
+        // reachable shift range below the true scroll step and breaks
+        // the seam (measured: bottom 473 capped shift at 1928, true
+        // shift 2092, seam stacked with repeated chrome). Retry with
+        // the bottom exclusion capped at a plausible tab-bar height.
+        let shrunk = (top: bars.top,
+                      bottom: min(bars.bottom, Int(Double(height) * 0.09)))
+        if shrunk.bottom != bars.bottom {
+            return attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort)
         }
         return nil
     }
@@ -265,6 +277,11 @@ enum SeamEngine {
             || (best.score < 4.5 && best.detailRatio > 0.008 && margin > 1.0)
             || (relaxed && best.score < 7.0 && best.detailRatio > 0.01
                 && margin > 0.8)
+            // JPEG screenshots score higher at the true peak (measured
+            // 9.1) while false peaks sit at 26+; a huge separation is
+            // reliable even above the absolute score bar.
+            || (best.score < 12.0 && best.detailRatio > 0.012
+                && second > best.score * 1.8)
         if reliable { return best.shift }
         // Recording sequence: frames are known consecutive scroll steps,
         // so the best-scoring peak is the shift even when repeated rows
