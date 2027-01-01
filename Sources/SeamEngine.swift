@@ -268,7 +268,7 @@ enum SeamEngine {
         // make the margin small. Rejecting it breaks the chain and the
         // segment logic used to drop the top of the page. A wrong-by-
         // one-row peak costs one row; a break costs whole screens.
-        if bestEffort, best.score < 14.0, best.detailRatio > 0.01 {
+        if bestEffort, best.score < 22.0, best.detailRatio > 0.008 {
             return best.shift
         }
         return nil
