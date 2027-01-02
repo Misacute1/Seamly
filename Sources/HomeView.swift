@@ -31,6 +31,8 @@ struct HomeView: View {
     @State private var isSelecting = false
     @State private var selectedIDs: Set<String> = []
     @State private var recordingStatus = ""
+    @State private var isRefreshing = false
+    @State private var pendingManualStitch = false
     @State private var chrome = ScrollChromeTracker()
     @State private var backgroundPickerItem: PhotosPickerItem?
     @AppStorage("customBackgroundRevision") private var customBackgroundRevision = 0
@@ -120,8 +122,14 @@ struct HomeView: View {
             .onChange(of: manualSelection) { _, items in
                 // build21 behaviour: choosing 2+ screenshots starts stitching.
                 let signature = items.map(\.itemIdentifier).compactMap { $0 }.joined(separator: "|")
-                guard items.count >= 2, !signature.isEmpty, signature != manualSignature, !isWorking else { return }
+                guard items.count >= 2, !signature.isEmpty, signature != manualSignature else { return }
                 manualSignature = signature
+                if isWorking {
+                    // Picking photos mid-stitch used to be dropped
+                    // with no retry once the current job finished.
+                    pendingManualStitch = true
+                    return
+                }
                 Task { await stitchManualSelection() }
             }
             .fullScreenCover(item: $previewRoute) { route in
@@ -528,10 +536,11 @@ struct HomeView: View {
             }.value
             try await createSeam(images, keepFirstIfBroken: false, recording: true)
             RecordingStitch.discard(session)
-            if let resultURL { await saveToPhotosSilently(resultURL) }
+            var saved = false
+            if let resultURL { saved = await saveToPhotosSilently(resultURL) }
             await AutoSeamService.notify(
                 title: "Seamly 录屏拼接完成",
-                body: "长图 \(resultSize)，已存入相册。")
+                body: "长图 \(resultSize)，\(saved ? "已存入相册" : "已存入拼接历史（相册未授权）")。")
         } catch {
             // Drop failed sessions: keeping them retried on every
             // foreground and popped the failure alert forever.
@@ -880,6 +889,12 @@ struct HomeView: View {
     /// soon as the app opens / returns to foreground. Same batch
     /// (same asset identifiers) is never auto-stitched twice.
     private func refreshAndMaybeAutoStitch() async {
+        // .task and the scenePhase handler both fire on launch /
+        // foreground; without this guard two polls raced the same
+        // recording session and one stitched a deleted directory.
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
 #if !SEAMLY_PLUGIN
         // A finished screen recording waiting in the shared container is
         // stitched first, whether or not open-auto-stitch is enabled.
@@ -912,25 +927,31 @@ struct HomeView: View {
             lastAutoStitchedBatchSignature = ""
             return
         }
-        await saveToPhotosSilently(resultURL)
-        await notifyAutoStitchDone()
+        let saved = await saveToPhotosSilently(resultURL)
+        await notifyAutoStitchDone(savedToPhotos: saved)
     }
 
-    private func saveToPhotosSilently(_ url: URL) async {
+    @discardableResult
+    private func saveToPhotosSilently(_ url: URL) async -> Bool {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { return }
-        try? await PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+        guard status == .authorized || status == .limited else { return false }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+            }
+            return true
+        } catch {
+            return false
         }
     }
 
-    private func notifyAutoStitchDone() async {
+    private func notifyAutoStitchDone(savedToPhotos: Bool) async {
 #if !SEAMLY_PLUGIN
         let center = UNUserNotificationCenter.current()
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
         let content = UNMutableNotificationContent()
         content.title = "Seamly 拼接完成"
-        content.body = "最近一批截图已自动拼接，长图 \(resultSize)，已存入相册。"
+        content.body = "最近一批截图已自动拼接，长图 \(resultSize)，\(savedToPhotos ? "已存入相册" : "已存入拼接历史（相册未授权）")。"
         content.sound = .default
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString,
                                                     content: content, trigger: nil))
@@ -938,12 +959,14 @@ struct HomeView: View {
     }
 
     private func stitchRecentBatch(snapshot: [PHAsset]? = nil) async {
-        if !isWorking {
-            lastAction = .batch
-            isWorking = true
-            progress = 0.05
-            stage = "读取最近截图…"
-        }
+        // Previously a second call while working fell through and
+        // ran a concurrent stitch, then cleared the first job's
+        // isWorking flag on exit.
+        guard !isWorking else { return }
+        lastAction = .batch
+        isWorking = true
+        progress = 0.05
+        stage = "读取最近截图…"
         defer { isWorking = false }
         do {
             let images = try await batch.originalImages(from: snapshot ?? batch.assets) { done, total in
@@ -954,6 +977,17 @@ struct HomeView: View {
             }
             try await createSeam(images)
         } catch { showError(error) }
+        await runPendingManualStitch()
+    }
+
+    private func runPendingManualStitch() async {
+        guard pendingManualStitch, manualSelection.count >= 2 else {
+            pendingManualStitch = false
+            return
+        }
+        pendingManualStitch = false
+        isWorking = false
+        await stitchManualSelection()
     }
 
     private func stitchManualSelection() async {
@@ -1062,7 +1096,7 @@ private struct DashboardTile: View {
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
-                .font(.seam(17))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(LinearGradient(
                     colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
                              Color(red: 0.58, green: 0.42, blue: 0.96)],

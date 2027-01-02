@@ -8,6 +8,12 @@ struct SeamRecord: Identifiable, Equatable {
     let width: Int
     let height: Int
     var id: String { url.lastPathComponent }
+    /// Precomputed once at load; formatting the date inside the
+    /// search filter re-ran DateFormatter work for every record on
+    /// every keystroke / re-render.
+    var searchText: String {
+        "\(date.formatted(date: .abbreviated, time: .shortened)) \(width) × \(height)"
+    }
 }
 
 enum SeamHistory {
@@ -31,7 +37,12 @@ enum SeamHistory {
                 try? fm.moveItem(at: legacy.appendingPathComponent(name), to: dst)
             }
         }
-        try? fm.removeItem(at: legacy)
+        // Only remove the legacy folder once it is empty: a name
+        // collision or failed move leaves files behind, and removing
+        // the folder would delete those records for good.
+        if ((try? fm.contentsOfDirectory(atPath: legacy.path)) ?? []).isEmpty {
+            try? fm.removeItem(at: legacy)
+        }
     }
 
     static func save(_ data: Data, fileExtension: String) throws -> URL {

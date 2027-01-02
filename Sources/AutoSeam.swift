@@ -27,14 +27,21 @@ enum AutoSeamService {
         else { throw SeamInputError.renderFailed }
         let url = try SeamHistory.save(data, fileExtension: format.lowercased())
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        var savedToPhotos = false
         if status == .authorized || status == .limited {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                }
+                savedToPhotos = true
+            } catch {
+                savedToPhotos = false
             }
         }
+        let savedNote = savedToPhotos ? "已存入相册" : "已存入拼接历史（相册未授权）"
         let message = seamed.usedCount < count
-            ? "已自动折断不连续截图，拼接连续段 \(seamed.usedCount) / \(count) 张，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
-            : "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)，已存入相册。"
+            ? "已自动折断不连续截图，拼接连续段 \(seamed.usedCount) / \(count) 张，长图 \(seamed.image.width)×\(seamed.image.height)，\(savedNote)。"
+            : "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)，\(savedNote)。"
         await notify(title: "Seamly 拼接完成", body: message)
         return message
     }

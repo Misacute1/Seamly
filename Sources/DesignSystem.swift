@@ -42,7 +42,12 @@ enum SeamBackgroundStore {
         let scale = longest > maxSide ? maxSide / longest : 1
         let target = CGSize(width: image.size.width * scale,
                             height: image.size.height * scale)
-        let renderer = UIGraphicsImageRenderer(size: target)
+        // scale 1: the default renderer scale is the screen scale
+        // (3x), which silently stored a 4800px background instead of
+        // the intended 1600px cap.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: target, format: format)
         let resized = renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }
@@ -107,6 +112,7 @@ struct ScrollChromeTracker {
             return
         }
         let delta = newOffset - oldOffset
+        if delta == 0 { return }
         if (delta > 0) != (accumulated > 0) { accumulated = 0 }
         accumulated += delta
         if accumulated > 18 {

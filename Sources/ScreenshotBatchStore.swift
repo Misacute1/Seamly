@@ -42,12 +42,23 @@ final class ScreenshotBatchStore: ObservableObject {
         UserDefaults.standard.set(list, forKey: Self.excludedKey)
     }
 
+    private var refreshPending = false
+
     func refresh() async {
-        guard !isLoading else { return }
+        // A refresh requested mid-load (e.g. returning to foreground
+        // with new screenshots) used to be dropped silently, leaving
+        // the stale batch on screen. Queue one rerun instead.
+        if isLoading { refreshPending = true; return }
         refreshGeneration += 1
         let generation = refreshGeneration
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            if refreshPending {
+                refreshPending = false
+                Task { await refresh() }
+            }
+        }
         authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if authorization == .notDetermined {
             authorization = await PHPhotoLibrary.requestAuthorization(for: .readWrite)

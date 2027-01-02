@@ -443,6 +443,13 @@ private final class PhotoViewport: UIScrollView {
         super.layoutSubviews()
         guard bounds.size != fittedBounds, bounds.width > 0, bounds.height > 0,
               let image = displayedImage, image.size.width > 0, image.size.height > 0 else { return }
+        // Bounds changes (rotation, split view) used to reset zoom
+        // and jump back to the top of the long image, losing the
+        // reading position. Preserve both proportionally.
+        let hadFitted = fittedBounds != .zero && contentSize.height > 0
+        let oldZoom = zoomScale
+        let oldFraction = hadFitted
+            ? (contentOffset.y + contentInset.top) / max(contentSize.height, 1) : 0
         fittedBounds = bounds.size
         setZoomScale(1, animated: false)
         contentInset = .zero
@@ -461,6 +468,14 @@ private final class PhotoViewport: UIScrollView {
             // Centre the fill crop so both cropped edges share the overflow.
             contentOffset = CGPoint(x: max(-contentInset.left, (contentSize.width - bounds.width) / 2),
                                     y: max(-contentInset.top, (contentSize.height - bounds.height) / 2))
+        } else if hadFitted {
+            if oldZoom > 1.001 { setZoomScale(oldZoom, animated: false) }
+            let maxY = max(-contentInset.top,
+                           contentSize.height * zoomScale - bounds.height + contentInset.bottom)
+            contentOffset = CGPoint(
+                x: -contentInset.left,
+                y: min(maxY, max(-contentInset.top,
+                                  oldFraction * contentSize.height * zoomScale - contentInset.top)))
         } else {
             // Long image: start at the very top, scroll down to read.
             contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)

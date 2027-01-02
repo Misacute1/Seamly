@@ -14,10 +14,7 @@ struct HistoryView: View {
 
     private var filtered: [SeamRecord] {
         guard !query.isEmpty else { return records }
-        return records.filter {
-            $0.date.formatted(date: .abbreviated, time: .shortened).contains(query)
-                || "\($0.width) × \($0.height)".contains(query)
-        }
+        return records.filter { $0.searchText.contains(query) }
     }
 
     var body: some View {
@@ -168,7 +165,7 @@ private struct HistoryThumbnail: View {
         }
         .task(id: url) {
             image = nil
-            image = await Task.detached(priority: .utility) {
+            let decoded = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -179,6 +176,10 @@ private struct HistoryThumbnail: View {
                 else { return nil }
                 return UIImage(cgImage: cgImage)
             }.value
+            // The cell may have been reused for another record while
+            // decoding; assigning then would flash the wrong thumbnail.
+            guard !Task.isCancelled else { return }
+            image = decoded
         }
     }
 }
