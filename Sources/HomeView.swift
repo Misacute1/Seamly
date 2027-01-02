@@ -616,7 +616,13 @@ struct HomeView: View {
     private func thumbnailWidth(for asset: PHAsset) -> CGFloat {
         guard asset.pixelHeight > 0 else { return 100 }
         let aspect = CGFloat(asset.pixelWidth) / CGFloat(asset.pixelHeight)
-        return min(170, max(94, 208 * aspect))
+        // Floor 48, not 94: a narrow tall shot (aspect 0.25)
+        // sat as a 52pt image centred in a 94pt frame, 42pt of
+        // empty glass with the selection border drawn around
+        // the empty area (the landscape mirror of this was
+        // fixed in thumbnailHeight). Phone shots (aspect
+        // ~0.46, width 96) are unchanged.
+        return min(170, max(48, 208 * aspect))
     }
 
     /// Height follows the shot's aspect at the strip width: a
@@ -1172,7 +1178,37 @@ struct HomeView: View {
 
 
     private var seamAdjustPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        // Lazy: a long recording carries up to 79 seam sliders,
+        // and a plain VStack built every slider (glass, gradient
+        // capsules and all) the moment the panel opened, even
+        // though only a few fit on screen.
+        LazyVStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.split.2x1")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                 Color(red: 0.62, green: 0.50, blue: 0.98)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                Text("接缝调整 · \(seamShifts.count) 条")
+                    .font(.seam(15)).foregroundStyle(SeamStyle.ink)
+                Spacer()
+                if seamShifts != seamOriginalShifts {
+                    Text("已调整 \(zip(seamShifts, seamOriginalShifts).filter { Int($0.rounded()) != Int($1.rounded()) }.count) 条")
+                        .font(.seam(12))
+                        .foregroundStyle(LinearGradient(
+                            colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                     Color(red: 0.58, green: 0.42, blue: 0.96)],
+                            startPoint: .leading, endPoint: .trailing))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .glassEffect(.clear, in: .capsule)
+                        .overlay(Capsule().strokeBorder(
+                            LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                    Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                           startPoint: .leading, endPoint: .trailing),
+                            lineWidth: 1))
+                }
+            }
             ForEach(seamShifts.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {

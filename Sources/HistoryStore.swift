@@ -74,7 +74,21 @@ struct SeamRecord: Identifiable, Equatable {
         // searching the other spelling found nothing.
         let ext = url.pathExtension.lowercased()
         let formatText = (ext == "jpg" || ext == "jpeg") ? "jpg jpeg" : ext
-        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height) \(sizeText) \(sizeVariants) \(formatText)\(tall)"
+        // Relative day + weekday too: "今天" / "昨天" / "星期六"
+        // are how a record gets remembered, but searchText only
+        // carried absolute dates, so those queries found
+        // nothing. Computed at load; history reloads on appear,
+        // so the label cannot go stale across midnight in use.
+        let calendar = Calendar.current
+        let relativeDay = calendar.isDateInToday(date) ? "今天"
+            : calendar.isDateInYesterday(date) ? "昨天"
+            : calendar.date(byAdding: .day, value: -2, to: Date()).map { calendar.isDate(date, inSameDayAs: $0) } == true ? "前天" : ""
+        let weekdayNames = ["星期日", "星期一", "星期二", "星期三",
+                            "星期四", "星期五", "星期六"]
+        let weekday = calendar.component(.weekday, from: date)
+        let weekdayText = (1...7).contains(weekday)
+            ? "\(weekdayNames[weekday - 1]) 周\(weekdayNames[weekday - 1].dropFirst(2))" : ""
+        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(relativeDay) \(weekdayText) \(width) × \(height) \(width)x\(height) \(sizeText) \(sizeVariants) \(formatText)\(tall)"
         self.searchText = (rawSearchText.applyingTransform(
             .fullwidthToHalfwidth, reverse: false) ?? rawSearchText).lowercased()
     }

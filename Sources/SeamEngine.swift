@@ -642,6 +642,16 @@ enum SeamEngine {
                 (max(bars.top, Int(Double(height) * 0.50)), bars.bottom),
                 (max(bars.top, Int(Double(height) * 0.50)),
                  max(bars.bottom, Int(Double(height) * 0.125))),
+                // Big exclusion one end + over-detected bar at
+                // the other (see retry chain): the variants above
+                // keep the over-detected bar, capping the
+                // reachable shift and starving the band.
+                (max(bars.top, Int(Double(height) * 0.36)),
+                 min(bars.bottom, Int(Double(height) * 0.09))),
+                (min(bars.top, Int(Double(height) * 0.16)),
+                 max(bars.bottom, Int(Double(height) * 0.50))),
+                (max(bars.top, Int(Double(height) * 0.50)),
+                 min(bars.bottom, Int(Double(height) * 0.09))),
                 (0, 0),
             ]
             var seenVariants = Set<String>()
@@ -891,6 +901,29 @@ enum SeamEngine {
              max(bars.bottom, Int(Double(height) * 0.125))),
         ]
         for variant in sheetVariants
+        where variant.top != bars.top || variant.bottom != bars.bottom {
+            let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }
+        }
+        // Big exclusion at one end AND an over-detected bar at
+        // the other: every variant above keeps the over-detected
+        // bar, so the reachable shift stays capped and the band
+        // starves (band arithmetic, 2868 shot: 36% header +
+        // bottom over-detected at 473 caps shift at 1261, the
+        // shrunk-bottom combo reaches 1476 with a 878-row band
+        // at shift 700 vs 663; 50% bottom sheet + top
+        // over-detected at 745 caps at 587 with an 89-row band
+        // at shift 600, shrunk-top reaches 874 / 376 rows;
+        // mirrored at the top). Same reliability bar.
+        let comboVariants: [(top: Int, bottom: Int)] = [
+            (max(bars.top, Int(Double(height) * 0.36)),
+             min(bars.bottom, Int(Double(height) * 0.09))),
+            (min(bars.top, Int(Double(height) * 0.16)),
+             max(bars.bottom, Int(Double(height) * 0.50))),
+            (max(bars.top, Int(Double(height) * 0.50)),
+             min(bars.bottom, Int(Double(height) * 0.09))),
+        ]
+        for variant in comboVariants
         where variant.top != bars.top || variant.bottom != bars.bottom {
             let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }
@@ -1478,6 +1511,16 @@ enum SeamEngine {
                                           space: CGColorSpaceCreateDeviceRGB(),
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
             context.interpolationQuality = .low
+            // White ground first: the bitmap is premultiplied, so a
+            // transparent pixel (manual pick with alpha) stored
+            // RGB 0 and matched as black, while render() composites
+            // the same slice over white — a transparent region and
+            // a white region scored the capped tone 48 apart
+            // instead of identical, and semi-transparent pixels
+            // read far darker than the output they produce.
+            context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: sampleWidth,
+                                height: sampleHeight))
             // No flip transform: drawing the CGImage directly leaves the
             // bitmap rows in top-to-bottom image order. The previous
             // translate/scale flip stored every signature upside down, which
