@@ -237,6 +237,10 @@ struct HistoryView: View {
                 }
             }
         }
+        // Cascade ink to labels with no explicit colour
+        // (search field, empty-state description inherited
+        // system black over a custom pink background).
+        .foregroundStyle(SeamStyle.ink)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)

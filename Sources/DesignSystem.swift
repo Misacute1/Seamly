@@ -11,13 +11,51 @@ extension Font {
 
 enum SeamStyle {
     static let pink = Color(red: 0.93, green: 0.36, blue: 0.62)
-    static let ink = Color(white: 0.10)
+    // Text ink follows the backdrop. On the default pale wash
+    // the original near-black ink (unchanged since build68)
+    // reads best; over the user's own pink picture background
+    // that same black/gray sat harsh and muddy on the photo —
+    // perceived as "the font colour changed" after the
+    // single-weight YaYuan swap (build69) and the thinner
+    // white veil (build93: fixed 0.24 became ~0.17 at the
+    // default blur, letting more pink through). With a custom
+    // background the ink is white / white-alpha instead, and
+    // SeamBackdrop lays a soft dark gradient under it (see
+    // below) plus seamReadableShadow on key labels.
+    static var onCustomBackground: Bool {
+        UserDefaults.standard.integer(forKey: "customBackgroundRevision") > 0
+            && FileManager.default.fileExists(
+                atPath: SeamBackgroundStore.fileURL.path)
+    }
+    static var ink: Color {
+        onCustomBackground ? .white : Color(white: 0.10)
+    }
     // Explicit grays, not semantic .secondary/.tertiary: inside the Gnoix
     // host the environment can stay dark, which turned semantic secondary
     // text near-white on our white canvas.
-    static let secondaryInk = Color(white: 0.36)
-    static let tertiaryInk = Color(white: 0.52)
+    static var secondaryInk: Color {
+        onCustomBackground ? Color.white.opacity(0.88) : Color(white: 0.36)
+    }
+    static var tertiaryInk: Color {
+        onCustomBackground ? Color.white.opacity(0.72) : Color(white: 0.52)
+    }
+    /// Settings form rows: translucent white rows washed white
+    /// text out over a custom background; dark glass instead.
+    static var rowBackground: Color {
+        onCustomBackground ? Color.black.opacity(0.20)
+                           : Color.white.opacity(0.28)
+    }
     static let canvas = Color.white
+}
+
+extension View {
+    /// Soft dark shadow for white labels over a custom picture
+    /// background; a no-op on the default pale backdrop.
+    func seamReadableShadow() -> some View {
+        shadow(color: SeamStyle.onCustomBackground
+                   ? Color.black.opacity(0.38) : .clear,
+               radius: 2, y: 1)
+    }
 }
 
 /// Custom background image chosen by the user in 拼图设置.
@@ -171,6 +209,7 @@ struct SeamSectionTitle: View {
                     startPoint: .top, endPoint: .bottom))
                 .frame(width: 4, height: 18)
             Text(title).font(.seam(20)).foregroundStyle(SeamStyle.ink)
+                .seamReadableShadow()
             Image(systemName: "sparkle")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(LinearGradient(
@@ -263,10 +302,17 @@ struct SeamBackdrop: View {
                     // not pull transparent edges into the corners.
                     .scaleEffect(1.10 + blur / 160)
                     .blur(radius: blur)
-                // Veil scales with frost: at blur 0 the fixed
-                // 0.24 white wash greyed the user's original
-                // picture for no readability gain.
-                Color.white.opacity(0.08 + blur / 40 * 0.20)
+                // Soft dark gradient, not the old white veil:
+                // ink over a custom background is white now
+                // (see SeamStyle), and a white wash only
+                // lowered its contrast on the pink picture.
+                // The gradient is strongest at the top/bottom
+                // where the header and links sit.
+                LinearGradient(
+                    colors: [Color.black.opacity(0.30),
+                             Color.black.opacity(0.14),
+                             Color.black.opacity(0.32)],
+                    startPoint: .top, endPoint: .bottom)
             } else {
                 Color(white: 0.97)
                 Circle()

@@ -84,6 +84,10 @@ struct HomeView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 56)
                     .padding(.bottom, 92)
+                    // Cascade ink to labels with no explicit
+                    // colour (they inherited system black even
+                    // over a custom pink background).
+                    .foregroundStyle(SeamStyle.ink)
                 }
                 .scrollIndicators(.hidden)
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -255,7 +259,7 @@ struct HomeView: View {
                         .scaledToFit()
                         .frame(width: 34, height: 34)
 #endif
-                    Text("Seamly").font(.seam(26))
+                    Text("Seamly").font(.seam(26)).seamReadableShadow()
                     Image(systemName: "sparkle")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(LinearGradient(
@@ -280,6 +284,7 @@ struct HomeView: View {
                 Text("识别连续截图，合成为一张长图")
                     .font(.seam(15))
                     .foregroundStyle(SeamStyle.secondaryInk)
+                    .seamReadableShadow()
             }
         }
     }
@@ -996,7 +1001,7 @@ struct HomeView: View {
                     }
                 }
                 .tint(SeamStyle.pink)
-                .listRowBackground(Color.white.opacity(0.28))
+                .listRowBackground(SeamStyle.rowBackground)
                 Toggle(isOn: $autoStitchOnOpen) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("打开时自动拼接最近一批")
@@ -1005,13 +1010,13 @@ struct HomeView: View {
                     }
                 }
                 .tint(SeamStyle.pink)
-                .listRowBackground(Color.white.opacity(0.28))
+                .listRowBackground(SeamStyle.rowBackground)
                 Picker("导出格式", selection: $outputType) {
                     Text("PNG").tag("PNG")
                     Text("JPG").tag("JPG")
                 }
                 .tint(SeamStyle.pink)
-                .listRowBackground(Color.white.opacity(0.28))
+                .listRowBackground(SeamStyle.rowBackground)
                 Section {
                     PhotosPicker(selection: $backgroundPickerItem, matching: .images) {
                         HStack(spacing: 8) {
@@ -1040,8 +1045,14 @@ struct HomeView: View {
                             // smaller than the full-screen backdrop.
                             .scaleEffect(1.10 + customBackgroundBlur / 160)
                             .blur(radius: CGFloat(customBackgroundBlur) / 4)
-                            .overlay(Color.white
-                                .opacity(0.08 + customBackgroundBlur / 40 * 0.20))
+                            // Mirror the backdrop's dark
+                            // gradient (white ink sits on it),
+                            // not the old white veil.
+                            .overlay(LinearGradient(
+                                colors: [Color.black.opacity(0.30),
+                                         Color.black.opacity(0.14),
+                                         Color.black.opacity(0.32)],
+                                startPoint: .top, endPoint: .bottom))
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1076,7 +1087,7 @@ struct HomeView: View {
                         .font(.seam(13))
                         .foregroundStyle(SeamStyle.secondaryInk)
                 }
-                .listRowBackground(Color.white.opacity(0.28))
+                .listRowBackground(SeamStyle.rowBackground)
                 Section {
 #if SEAMLY_PLUGIN
                     LabeledContent("当前版本", value: "2.3 插件版")
@@ -1084,9 +1095,10 @@ struct HomeView: View {
                     LabeledContent("当前版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
 #endif
                 }
-                .listRowBackground(Color.white.opacity(0.28))
+                .listRowBackground(SeamStyle.rowBackground)
             }
             .font(.seam(15))
+            .foregroundStyle(SeamStyle.ink)
             .task(id: customBackgroundRevision) {
                 settingsBackgroundImage = customBackgroundRevision > 0
                     ? SeamBackgroundStore.load() : nil
@@ -1773,6 +1785,7 @@ private struct GlassActionLabel: View {
             Text(title).font(.seam(16))
         }
         .foregroundStyle(SeamStyle.ink)
+        .seamReadableShadow()
         .frame(maxWidth: .infinity, minHeight: 50)
         .glassEffect(.clear.interactive(), in: .capsule)
         .contentShape(Capsule())
@@ -1811,8 +1824,10 @@ private struct DashboardTile: View {
                     lineWidth: 1))
             VStack(alignment: .center, spacing: 3) {
                 Text(title).font(.seam(16)).foregroundStyle(SeamStyle.ink)
+                    .seamReadableShadow()
                     .multilineTextAlignment(.center)
                 Text(subtitle).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                    .seamReadableShadow()
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
