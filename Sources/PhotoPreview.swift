@@ -314,7 +314,9 @@ struct ResultToolbarLabel: View {
         .glassEffect(.clear.interactive(), in: Capsule())
         .overlay {
             Capsule().strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
+                LinearGradient(colors: [.white.opacity(0.95),
+                                                Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.45)],
                                startPoint: .topLeading, endPoint: .bottomTrailing),
                 lineWidth: 1)
         }
@@ -397,7 +399,9 @@ private struct LiquidPreviewCapsule<Content: View>: View {
             .glassEffect(.clear.interactive(), in: Capsule())
             .overlay {
                 Capsule().strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
+                    LinearGradient(colors: [.white.opacity(0.95),
+                                                Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.45)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 1)
             }
@@ -418,7 +422,9 @@ private struct LiquidPreviewCloseButton: View {
                 .glassEffect(.clear.interactive(), in: Circle())
                 .overlay {
                     Circle().strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
+                        LinearGradient(colors: [.white.opacity(0.95),
+                                                Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.45)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1)
                 }
@@ -438,7 +444,12 @@ private struct LiquidPreviewDots: View {
         HStack(spacing: 7) {
             ForEach(0..<count, id: \.self) { page in
                 Capsule()
-                    .fill(.black.opacity(page == index ? 0.88 : 0.32))
+                     .fill(page == index
+                          ? AnyShapeStyle(LinearGradient(
+                                colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                         Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                startPoint: .leading, endPoint: .trailing))
+                          : AnyShapeStyle(Color.black.opacity(0.32)))
                     .frame(width: page == index ? 18 : 7, height: 7)
                     .shadow(color: .white.opacity(0.5), radius: 1, y: 1)
             }
@@ -448,7 +459,9 @@ private struct LiquidPreviewDots: View {
         .glassEffect(.clear, in: Capsule())
         .overlay {
             Capsule().strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.25), .black.opacity(0.12)],
+                LinearGradient(colors: [.white.opacity(0.95),
+                                                Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.45)],
                                startPoint: .topLeading, endPoint: .bottomTrailing),
                 lineWidth: 1)
         }
@@ -574,11 +587,14 @@ private final class PhotoViewport: UIScrollView {
     }
 
     func centerPhoto() {
-        // Inset against the zoomed size: unzoomed contentSize left a
-        // short image pinned to the top-left while zoomed instead
-        // of centred.
-        let horizontal = max(0, (bounds.width - contentSize.width * zoomScale) / 2)
-        let vertical = max(0, (bounds.height - contentSize.height * zoomScale) / 2)
+        // contentSize is already the zoomed size: UIScrollView
+        // scales it automatically with zoomScale. Multiplying by
+        // zoomScale again double-counted the zoom, so a short
+        // image zoomed 1.5x (446pt tall in an 852pt viewport)
+        // got inset 0 and pinned to the top instead of the
+        // centred 91.5pt.
+        let horizontal = max(0, (bounds.width - contentSize.width) / 2)
+        let vertical = max(0, (bounds.height - contentSize.height) / 2)
         contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
     }
 }

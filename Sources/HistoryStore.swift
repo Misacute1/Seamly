@@ -26,16 +26,28 @@ struct SeamRecord: Identifiable, Equatable {
         // date is included because the abbreviated form never
         // matches a typed "2027-01-02"; tall records also answer
         // to 长图, matching the badge in the list.
-        let iso = date.formatted(.iso8601.year().month().day())
         let tall = width > 0 && height > width * 2 ? " 长图" : ""
         // Chinese/slash date forms too: the abbreviated form is
         // locale-dependent ("Jan 2, 2027" on an English system),
         // so typing "1月2日" or "2027/1/2" never matched anything.
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        // Local ISO date, built from local components:
+        // Date.ISO8601FormatStyle defaults to GMT, so a record
+        // saved at 00:30 local (UTC+8) carried yesterday's ISO
+        // date and searching "2027-01-02" missed it while
+        // "2027-01-01" wrongly matched.
+        let iso = String(format: "%04d-%02d-%02d",
+                         parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
         let chineseDate = "\(parts.year ?? 0)年\(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.year ?? 0)/\(parts.month ?? 0)/\(parts.day ?? 0)"
         // Compact WxH form too: typing "1320x2868" / "1320×2868"
         // never matched the spaced "1320 × 2868" display form.
-        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height)\(tall)".lowercased()
+        // Full-width digits/letters fold to half-width on both
+        // sides (query does the same): a Chinese keyboard easily
+        // produces "２０２７" or "１３２０ｘ２８６８", which never
+        // substring-matched the half-width search text.
+        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height)\(tall)"
+        self.searchText = (rawSearchText.applyingTransform(
+            .fullWidthToHalfWidth, reverse: false) ?? rawSearchText).lowercased()
     }
 }
 

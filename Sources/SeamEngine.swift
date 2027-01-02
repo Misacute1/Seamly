@@ -481,6 +481,16 @@ enum SeamEngine {
                 (max(bars.top, Int(Double(height) * 0.10)),
                  max(bars.bottom, Int(Double(height) * 0.09))),
                 (bars.top, max(bars.bottom, Int(Double(height) * 0.36))),
+                // Keyboard + chrome combos (see retry chain):
+                // keyboard-only exclusion leaves a translucent
+                // header polluting the band, header-only leaves
+                // keyboard rows in it.
+                (max(bars.top, Int(Double(height) * 0.16)),
+                 max(bars.bottom, Int(Double(height) * 0.36))),
+                (max(bars.top, Int(Double(height) * 0.10)),
+                 max(bars.bottom, Int(Double(height) * 0.36))),
+                (min(bars.top, Int(Double(height) * 0.16)),
+                 max(bars.bottom, Int(Double(height) * 0.36))),
                 (0, 0),
             ]
             var seenVariants = Set<String>()
@@ -631,6 +641,33 @@ enum SeamEngine {
         if keyboardBottom.bottom != bars.bottom {
             let retry = attempt(keyboardBottom, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: keyboardBottom) }
+        }
+        // Keyboard AND header trouble at once (chat app, keyboard
+        // up, translucent nav bar): every single-side variant
+        // above leaves one polluter in the scoring band — the
+        // keyboard variant keeps the blurred header rows, the
+        // expanded-header variant keeps keyboard rows on the
+        // first frame's side (band arithmetic, 2868 shot, header
+        // 300, keyboard 1000, shift 600: existing variants carry
+        // 300-784 polluted rows, the combined exclusion carries
+        // 0). Same for an over-detected top bar with the keyboard
+        // up: keyboard-only caps the reachable shift at 989 for a
+        // 1200 step, shrunk-top+keyboard reaches 1276 clean.
+        // Duplicate variants hit the attempt cache, so the extra
+        // entries cost nothing when they coincide with a pass
+        // already run.
+        let keyboardVariants: [(top: Int, bottom: Int)] = [
+            (max(bars.top, Int(Double(height) * 0.16)),
+             max(bars.bottom, Int(Double(height) * 0.36))),
+            (max(bars.top, Int(Double(height) * 0.10)),
+             max(bars.bottom, Int(Double(height) * 0.36))),
+            (min(bars.top, Int(Double(height) * 0.16)),
+             max(bars.bottom, Int(Double(height) * 0.36))),
+        ]
+        for variant in keyboardVariants
+        where variant.top != bars.top || variant.bottom != bars.bottom {
+            let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }
         }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as

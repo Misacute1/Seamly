@@ -36,7 +36,10 @@ struct HistoryView: View {
     }
 
     private var filtered: [SeamRecord] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Fold full-width input ("２０２７", "１３２０ｘ…") to
+        // half-width like searchText does, or it never matches.
+        let folded = query.applyingTransform(.fullWidthToHalfWidth, reverse: false) ?? query
+        let trimmed = folded.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return records }
         // Tokenised AND search: "2027 长图" or "1320 长图" never
         // matched as one substring (the words sit in different
