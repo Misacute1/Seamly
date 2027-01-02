@@ -146,7 +146,8 @@ struct HistoryView: View {
                                         .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12)
                                             .strokeBorder(LinearGradient(
-                                                colors: [SeamStyle.pink.opacity(0.45), .white.opacity(0.5)],
+                                                colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                         Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(record.date.formatted(date: .abbreviated, time: .shortened))
@@ -315,9 +316,18 @@ struct HistoryView: View {
                 // deleteAll also removes corrupt files load()
                 // filtered out of the list; deleting only the
                 // loaded records left those behind forever.
-                let failed = SeamHistory.deleteAll()
-                reload()
-                if failed > 0 { statusText = "有 \(failed) 张没删掉，还在列表里。" }
+                // Off the main actor: unlinking a large history
+                // froze the page until every file was gone.
+                // Clear the list optimistically; reload after
+                // brings back anything that failed to delete.
+                records = []
+                Task {
+                    let failed = await Task.detached(priority: .userInitiated) {
+                        SeamHistory.deleteAll()
+                    }.value
+                    reload()
+                    if failed > 0 { statusText = "有 \(failed) 张没删掉，还在列表里。" }
+                }
             }
             Button("取消", role: .cancel) {}
         }

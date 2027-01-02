@@ -62,7 +62,12 @@ struct SeamRecord: Identifiable, Equatable {
         let sizeText = ByteCountFormatter.string(
             fromByteCount: Int64(bytes), countStyle: .file)
         let compactSize = sizeText.replacingOccurrences(of: " ", with: "")
-        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height) \(sizeText) \(compactSize) \(url.pathExtension.lowercased())\(tall)"
+        // jpg/jpeg are the same format under two names: the
+        // list badge shows the file's own extension, but
+        // searching the other spelling found nothing.
+        let ext = url.pathExtension.lowercased()
+        let formatText = (ext == "jpg" || ext == "jpeg") ? "jpg jpeg" : ext
+        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height) \(sizeText) \(compactSize) \(formatText)\(tall)"
         self.searchText = (rawSearchText.applyingTransform(
             .fullwidthToHalfwidth, reverse: false) ?? rawSearchText).lowercased()
     }

@@ -589,6 +589,17 @@ enum SeamEngine {
                 (max(bars.top, Int(Double(height) * 0.36)), bars.bottom),
                 (max(bars.top, Int(Double(height) * 0.36)),
                  max(bars.bottom, Int(Double(height) * 0.36))),
+                // Half-screen sheet variants (see retry chain):
+                // a bottom sheet / top modal covering ~50% of
+                // the screen, identical in both shots while
+                // content scrolls in the exposed half, polluted
+                // every variant above (max exclusion 36%).
+                (bars.top, max(bars.bottom, Int(Double(height) * 0.50))),
+                (max(bars.top, Int(Double(height) * 0.16)),
+                 max(bars.bottom, Int(Double(height) * 0.50))),
+                (max(bars.top, Int(Double(height) * 0.50)), bars.bottom),
+                (max(bars.top, Int(Double(height) * 0.50)),
+                 max(bars.bottom, Int(Double(height) * 0.125))),
                 (0, 0),
             ]
             var seenVariants = Set<String>()
@@ -800,6 +811,34 @@ enum SeamEngine {
              max(bars.bottom, Int(Double(height) * 0.36))),
         ]
         for variant in largeHeaderVariants
+        where variant.top != bars.top || variant.bottom != bars.bottom {
+            let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }
+        }
+        // Half-screen sheet, the next size up from keyboard /
+        // large header: a bottom sheet (share sheet, comment
+        // panel, map card) or top modal covering ~50% of the
+        // screen is identical in both shots while content
+        // scrolls in the exposed half. fixedBars caps the
+        // bottom bar at 18% and every variant above excludes
+        // at most 36%, so sheet rows polluted the scoring band
+        // on every pass (synthetic 2868 shot, header 300,
+        // 1400px bottom sheet, shift 600: existing variants'
+        // true peak scores 13-29, a 50% bottom exclusion
+        // scores 0.00 exact over a 375-row band, unrelated
+        // shots still score 30+ there; mirrored at the top).
+        // Reachable shift shrinks (873 at 2868 tall), so this
+        // only rescues the small/medium steps a sheet leaves
+        // visible — exactly the scrolls users make behind one.
+        let sheetVariants: [(top: Int, bottom: Int)] = [
+            (bars.top, max(bars.bottom, Int(Double(height) * 0.50))),
+            (max(bars.top, Int(Double(height) * 0.16)),
+             max(bars.bottom, Int(Double(height) * 0.50))),
+            (max(bars.top, Int(Double(height) * 0.50)), bars.bottom),
+            (max(bars.top, Int(Double(height) * 0.50)),
+             max(bars.bottom, Int(Double(height) * 0.125))),
+        ]
+        for variant in sheetVariants
         where variant.top != bars.top || variant.bottom != bars.bottom {
             let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }

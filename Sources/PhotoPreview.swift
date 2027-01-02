@@ -505,6 +505,15 @@ private final class PhotoViewport: UIScrollView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// Force the next layout to refit even if bounds are
+    /// unchanged (fillScreen toggled under the same image:
+    /// fittedBounds still matched, so layoutSubviews returned
+    /// early and the photo kept the old fill/fit frame).
+    func invalidateFit() {
+        fittedBounds = .zero
+        setNeedsLayout()
+    }
+
     func setImage(_ image: UIImage) {
         guard displayedImage !== image else { return }
         if let old = displayedImage, fittedBounds != .zero,
@@ -646,6 +655,7 @@ private struct PhotoScrollView: UIViewRepresentable {
         if uiView.fillScreen != fillScreen {
             uiView.fillScreen = fillScreen
             uiView.displayedImage = nil
+            uiView.invalidateFit()
         }
         uiView.setImage(image)
     }
