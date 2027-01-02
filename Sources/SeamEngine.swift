@@ -1398,11 +1398,36 @@ enum SeamEngine {
         var resultRight = rightFound ? min(cap, right + margin) : 0
         if resultLeft < floor { resultLeft = 0 }
         if resultRight < floor { resultRight = 0 }
-        // Never score a sliver: identical/static pairs detect
-        // both caps, and the middle must stay wide enough to
-        // carry detail evidence.
-        if width - resultLeft - resultRight < width / 3 {
-            return (0, 0)
+        // Never score a sliver, but do not throw the rail
+        // detection away either: returning (0, 0) when both
+        // margins hit the cap (112-wide signature, 39+39
+        // columns of identical white margin around a centred
+        // content column) put the margins back into every
+        // score, diluting detailRatio by the margin fraction
+        // (content detail 0.03 read as 0.0091, under the
+        // reliability bars) on exactly the centred-column
+        // shots rail exclusion exists for. Clamp the two
+        // exclusions proportionally instead, keeping at least
+        // max(16, width/4) content columns: 16 is score()'s
+        // own minimum band, below which it returns nil and
+        // every variant fails on narrow images (40-wide
+        // signature, 14+14 detected, 12 left). At phone
+        // signature width the centred column (34) already
+        // clears the floor and is scored on its own.
+        let minContent = max(16, width / 4)
+        let excess = (resultLeft + resultRight) - (width - minContent)
+        if excess > 0 {
+            let total = resultLeft + resultRight
+            var cutLeft = Int((Double(excess) * Double(resultLeft)
+                / Double(max(total, 1))).rounded())
+            cutLeft = max(0, min(resultLeft, cutLeft))
+            var cutRight = excess - cutLeft
+            if cutRight > resultRight {
+                cutRight = resultRight
+                cutLeft = excess - cutRight
+            }
+            resultLeft -= cutLeft
+            resultRight -= cutRight
         }
         return (resultLeft, resultRight)
     }

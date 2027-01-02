@@ -41,6 +41,7 @@ struct HomeView: View {
     @State private var pendingManualStitch = false
     @State private var chrome = ScrollChromeTracker()
     @State private var backgroundPickerItem: PhotosPickerItem?
+    @State private var settingsBackgroundImage: UIImage?
     @AppStorage("customBackgroundRevision") private var customBackgroundRevision = 0
     @AppStorage("customBackgroundBlur") private var customBackgroundBlur = 18.0
     // Long-press selects on press; the Button action still fires on release.
@@ -148,7 +149,7 @@ struct HomeView: View {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        SeamBackgroundStore.save(data) {
                         customBackgroundRevision += 1
-                    } else if backgroundPickerItem?.itemIdentifier == item.itemIdentifier {
+                    } else if backgroundPickerItem == item {
                         // Silent failure looked like the picker did
                         // nothing at all.
                         alertTitle = "背景没保存上"
@@ -156,7 +157,11 @@ struct HomeView: View {
                     }
                     // Only clear our own pick: a second pick made while
                     // the first was loading must not be wiped by it.
-                    if backgroundPickerItem?.itemIdentifier == item.itemIdentifier {
+                    // Compare the item itself, not its identifier:
+                    // two picks can both have a nil identifier,
+                    // and nil == nil let the first pick's cleanup
+                    // wipe the second pick before it loaded.
+                    if backgroundPickerItem == item {
                         backgroundPickerItem = nil
                     }
                 }
@@ -170,9 +175,20 @@ struct HomeView: View {
                 // instead of an empty signature that blocked every
                 // auto-stitch.
                 guard items.count >= 2 else { manualSignature = ""; return }
-                let signature = items.map(\.itemIdentifier).compactMap { $0 }.joined(separator: "|")
-                guard signature.isEmpty || signature != manualSignature else { return }
-                manualSignature = signature
+                // Any identifier-less item disables dedupe, not
+                // just all of them: compactMap dropped the nils,
+                // so [A, nil] and [A, different-nil] produced
+                // the same signature "A" and the second pick
+                // never auto-stitched.
+                let identifiers = items.map(\.itemIdentifier)
+                if identifiers.contains(where: { $0 == nil }) {
+                    manualSignature = ""
+                } else {
+                    let signature = identifiers.compactMap { $0 }
+                        .joined(separator: "|")
+                    guard signature != manualSignature else { return }
+                    manualSignature = signature
+                }
                 if isWorking {
                     // Picking photos mid-stitch used to be dropped
                     // with no retry once the current job finished.
@@ -791,7 +807,7 @@ struct HomeView: View {
             if snapshot.live {
                 return "录屏进行中：已录 \(info.frameCount) 帧，滚完停止后回 Seamly 自动拼接。"
             }
-            if info.finished || info.age > 20 {
+            if info.finished || info.age > 20 || info.age < -20 {
                 return "有录屏待拼接：\(info.frameCount) 帧，点检查录屏。"
             }
             return "录屏进行中或刚停止：已录 \(info.frameCount) 帧。"
@@ -957,6 +973,26 @@ struct HomeView: View {
                         }
                         .foregroundStyle(SeamStyle.ink)
                     }
+                    if let settingsBackgroundImage {
+                        // Preview the stored background right in
+                        // settings: choosing one gave no visual
+                        // confirmation here, only the backdrop
+                        // behind the sheet changing.
+                        Image(uiImage: settingsBackgroundImage)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 72)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
+                            .accessibilityLabel("当前背景图片预览")
+                    }
                     if customBackgroundRevision > 0 {
                         Button("删除背景图片", role: .destructive) {
                             SeamBackgroundStore.remove()
@@ -992,6 +1028,10 @@ struct HomeView: View {
                 .listRowBackground(Color.white.opacity(0.28))
             }
             .font(.seam(15))
+            .task(id: customBackgroundRevision) {
+                settingsBackgroundImage = customBackgroundRevision > 0
+                    ? SeamBackgroundStore.load() : nil
+            }
             .scrollContentBackground(.hidden)
             .background { SeamBackdrop() }
             .navigationTitle("拼图设置")
@@ -1425,7 +1465,12 @@ struct HomeView: View {
         recordingStatus = recordingStatusText()
 #endif
         guard autoStitchOnOpen, !isWorking, batch.assets.count >= 2 else { return }
-        let signature = batch.assets.map(\.localIdentifier).joined(separator: "|")
+        // Sorted: the same batch reordered with the move arrows
+        // is still the same batch — an ordered signature read
+        // the reorder as a new batch and auto-stitched (and
+        // re-saved to Photos) on the next foreground return.
+        let signature = batch.assets.map(\.localIdentifier)
+            .sorted().joined(separator: "|")
         guard signature != lastAutoStitchedBatchSignature else { return }
         lastAutoStitchedBatchSignature = signature
         let previousResultURL = resultURL

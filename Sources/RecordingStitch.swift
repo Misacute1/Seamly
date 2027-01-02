@@ -125,7 +125,14 @@ enum RecordingStitch {
         // fresh launched heartbeat next to an older unfinished
         // session, and pendingSession() then refused to stitch
         // that recording for the whole foreground visit.
-        guard let beat, beat.age <= 15,
+        // Age window both ways: a heartbeat timestamped in the
+        // future (clock set back after it was written) has a
+        // large negative age, which a plain age <= 15 read as
+        // fresh forever — pendingSession() then refused to
+        // stitch an unfinished session on every foreground
+        // until the clock caught up. Small negative ages are
+        // ordinary clock jitter and still count as fresh.
+        guard let beat, beat.age >= -15, beat.age <= 15,
               ["started", "recording", "paused", "frame-write-failed"]
                 .contains(beat.stage) else { return false }
         return all.contains { !$0.finished }
@@ -168,12 +175,19 @@ enum RecordingStitch {
         // later) or one still running. Falling through to an older
         // finished session stitched that instead and ended the
         // foreground poll before the new recording was ready.
+        // Future-dated manifests (clock set back) are stale,
+        // not fresh: age <= 20 alone blocked stitching until
+        // real time caught up with the file's mtime.
+        func isStale(_ modified: Date) -> Bool {
+            let age = Date().timeIntervalSince(modified)
+            return age > 20 || age < -20
+        }
         if let newest = all.first, !newest.finished,
-           Date().timeIntervalSince(newest.modified) <= 20 {
+           !isStale(newest.modified) {
             return nil
         }
         for session in all.reversed() {
-            let stale = Date().timeIntervalSince(session.modified) > 20
+            let stale = isStale(session.modified)
             // An older session still settling (unfinished, not
             // yet stale) blocks newer ones: skipping it stitched
             // the newer recording first, then the older one
@@ -195,7 +209,8 @@ enum RecordingStitch {
     /// A recording that may still be finishing (fresh unfinished session).
     static var hasFreshUnfinishedSession: Bool {
         sessions().contains {
-            !$0.finished && Date().timeIntervalSince($0.modified) <= 20
+            let age = Date().timeIntervalSince($0.modified)
+            return !$0.finished && age >= -20 && age <= 20
         }
     }
 
