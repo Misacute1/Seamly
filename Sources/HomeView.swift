@@ -324,7 +324,10 @@ struct HomeView: View {
                 HStack(spacing: 14) {
                     Image(systemName: "square.stack.3d.up")
                         .font(.seam(25))
-                        .foregroundStyle(SeamStyle.ink)
+                        .foregroundStyle(LinearGradient(
+                            colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                     Color(red: 0.58, green: 0.42, blue: 0.96)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
                         .frame(width: 52, height: 52)
                         .glassEffect(.clear, in: .circle)
                     VStack(alignment: .leading, spacing: 4) {
@@ -531,10 +534,26 @@ struct HomeView: View {
         stage = "读取录屏画面…"
         defer { isWorking = false }
         do {
-            let images = try await Task.detached(priority: .userInitiated) {
+            var images = try await Task.detached(priority: .userInitiated) {
                 try RecordingStitch.loadFrames(session)
             }.value
-            try await createSeam(images, keepFirstIfBroken: false, recording: true)
+            // A long fast scroll can exceed the single-image output
+            // cap; discarding the session then lost the whole
+            // recording. Thin frames evenly (keeping first/last,
+            // steps roughly double but overlap usually survives)
+            // and retry instead of failing terminally.
+            while true {
+                do {
+                    try await createSeam(images, keepFirstIfBroken: false, recording: true)
+                    break
+                } catch SeamInputError.outputTooLarge where images.count > 4 {
+                    let stride = Double(images.count - 1) / Double(images.count / 2 - 1)
+                    images = (0..<(images.count / 2)).map {
+                        images[Int((Double($0) * stride).rounded())]
+                    }
+                    stage = "长图太长，抽帧重试…"
+                }
+            }
             RecordingStitch.discard(session)
             var saved = false
             if let resultURL { saved = await saveToPhotosSilently(resultURL) }
@@ -613,6 +632,7 @@ struct HomeView: View {
                     }
                 }
                 .tint(SeamStyle.blue)
+                .listRowBackground(Color.white.opacity(0.28))
                 Toggle(isOn: $autoStitchOnOpen) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("打开时自动拼接最近一批")
@@ -621,10 +641,12 @@ struct HomeView: View {
                     }
                 }
                 .tint(SeamStyle.blue)
+                .listRowBackground(Color.white.opacity(0.28))
                 Picker("导出格式", selection: $outputType) {
                     Text("PNG").tag("PNG")
                     Text("JPG").tag("JPG")
                 }
+                .listRowBackground(Color.white.opacity(0.28))
                 Section {
                     PhotosPicker(selection: $backgroundPickerItem, matching: .images) {
                         HStack(spacing: 8) {
@@ -664,6 +686,7 @@ struct HomeView: View {
                     LabeledContent("当前版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知")
 #endif
                 }
+                .listRowBackground(Color.white.opacity(0.28))
             }
             .font(.seam(15))
             .scrollContentBackground(.hidden)
@@ -981,13 +1004,24 @@ struct HomeView: View {
     }
 
     private func runPendingManualStitch() async {
-        guard pendingManualStitch, manualSelection.count >= 2 else {
+        if pendingManualStitch, manualSelection.count >= 2 {
             pendingManualStitch = false
+            isWorking = false
+            await stitchManualSelection()
             return
         }
         pendingManualStitch = false
-        isWorking = false
-        await stitchManualSelection()
+#if !SEAMLY_PLUGIN
+        // A recording that finished while a manual/batch stitch was
+        // running was skipped by the foreground check (isWorking)
+        // and then sat pending until the next foreground. Pick it
+        // up as soon as the current job ends.
+        if let session = RecordingStitch.pendingSession() {
+            isWorking = false
+            await stitchPendingRecording(session)
+            recordingStatus = recordingStatusText()
+        }
+#endif
     }
 
     private func stitchManualSelection() async {
@@ -1011,6 +1045,7 @@ struct HomeView: View {
             }
             try await createSeam(images)
         } catch { showError(error) }
+        await runPendingManualStitch()
     }
 
     private func createSeam(_ images: [CGImage], keepFirstIfBroken: Bool = true, recording: Bool = false) async throws {

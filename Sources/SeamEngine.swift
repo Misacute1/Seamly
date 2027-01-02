@@ -171,7 +171,8 @@ enum SeamEngine {
 
     static func render(_ images: [CGImage], shifts: [Int]) throws -> SeamResult {
         guard let first = images.first, shifts.count == images.count - 1,
-              shifts.allSatisfy({ $0 >= 0 }) else {
+              shifts.allSatisfy({ $0 >= 0 }),
+              images.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
             throw SeamInputError.renderFailed
         }
         let width = first.width
@@ -198,11 +199,24 @@ enum SeamEngine {
         for index in shifts.indices {
             let shift = shifts[index]
             let currentSignature = signature(images[index + 1])
+            // Seams must advance monotonically in output coordinates.
+            // Each optimal seam is picked inside its own overlap
+            // [shift, height], but with small scroll steps the first
+            // seam can sit near the bottom of its frame while the
+            // next sits near the top of its frame; the middle image's
+            // slice then inverts (start > end) and render threw
+            // renderFailed on an otherwise good stitch (reproduced:
+            // height 1920, shifts 100/100, seams 1824/196). Bound
+            // each seam below by the previous seam's output position.
+            let lowerBound = index == 0 ? shift
+                : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1))
             if let previousSignature, let currentSignature {
                 seams.append(optimalSeam(previousSignature, currentSignature,
-                                         shift: shift, height: height))
+                                         shift: shift, height: height,
+                                         lowerBound: lowerBound))
             } else {
-                seams.append(midpointSeam(shift: shift, height: height))
+                seams.append(max(lowerBound,
+                                 midpointSeam(shift: shift, height: height)))
             }
             previousSignature = currentSignature
         }
@@ -233,15 +247,19 @@ enum SeamEngine {
     /// chrome overlays one frame but not the other differ strongly,
     /// so the seam naturally avoids them when the overlap allows.
     private static func optimalSeam(_ a: Signature, _ b: Signature,
-                                    shift: Int, height: Int) -> Int {
+                                    shift: Int, height: Int,
+                                    lowerBound: Int) -> Int {
         let overlap = height - shift
         guard shift > 0, overlap > 32 else {
-            return midpointSeam(shift: shift, height: height)
+            return max(lowerBound, midpointSeam(shift: shift, height: height))
         }
         let margin = min(Int(Double(height) * 0.05), overlap / 4)
-        let lo = shift + margin
+        let lo = max(shift + margin, lowerBound)
         let hi = height - margin
-        guard hi > lo else { return midpointSeam(shift: shift, height: height) }
+        guard hi > lo else {
+            return min(height, max(lowerBound,
+                                   midpointSeam(shift: shift, height: height)))
+        }
         var rowDiff = [Double](repeating: 0, count: height)
         for y in lo..<hi {
             let aRow = y * a.width

@@ -17,8 +17,13 @@ enum AutoSeamService {
         }
         let count = store.assets.count
         let images = try await store.originalImages()
+        // Respect the 拼图设置 alignment toggle here too; the
+        // shortcut path silently ignoring it made the setting look
+        // broken. Absent key = default on, matching @AppStorage.
+        let align = UserDefaults.standard.object(forKey: "autoAlign") == nil
+            || UserDefaults.standard.bool(forKey: "autoAlign")
         let seamed = try await Task.detached(priority: .userInitiated) {
-            try SeamEngine.combine(images, align: true)
+            try SeamEngine.combine(images, align: align)
         }.value
         let uiImage = UIImage(cgImage: seamed.image)
         let format = UserDefaults.standard.string(forKey: "outputFormatV2") ?? "PNG"

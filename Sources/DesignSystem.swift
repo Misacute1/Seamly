@@ -5,7 +5,7 @@ extension Font {
     /// 浪漫雅圆 Serif (bundled, registered in Info.plist UIAppFonts).
     /// Single weight; hierarchy comes from size and ink color.
     static func seam(_ size: CGFloat) -> Font {
-        .custom("YaYuanSerif-Medium", size: size)
+        .custom("YaYuanSerif-Medium", size: size, relativeTo: .body)
     }
 }
 

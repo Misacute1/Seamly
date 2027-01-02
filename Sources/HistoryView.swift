@@ -13,8 +13,9 @@ struct HistoryView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var filtered: [SeamRecord] {
-        guard !query.isEmpty else { return records }
-        return records.filter { $0.searchText.contains(query) }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return records }
+        return records.filter { $0.searchText.localizedStandardContains(trimmed) }
     }
 
     var body: some View {
@@ -24,6 +25,7 @@ struct HistoryView: View {
                 if records.isEmpty {
                     ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
                         .padding(.top, 90)
+                        .font(.seam(15))
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
