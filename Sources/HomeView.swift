@@ -48,6 +48,7 @@ struct HomeView: View {
     @AppStorage("autoStitchOnOpenV2") private var autoStitchOnOpen = false
     @AppStorage("lastAutoStitchedBatchSignature") private var lastAutoStitchedBatchSignature = ""
     @Environment(\.scenePhase) private var scenePhase
+    private var batchAssetIDs: [String] { batch.assets.map(\.localIdentifier) }
 
     var body: some View {
         NavigationStack {
@@ -98,7 +99,7 @@ struct HomeView: View {
             .environment(\.colorScheme, .light)
             .toolbar(.hidden, for: .navigationBar)
             .task { await refreshAndMaybeAutoStitch() }
-            .onChange(of: batch.assets.map(\.localIdentifier)) { _, ids in
+            .onChange(of: batchAssetIDs) { _, ids in
                 // Batch refreshed under an active selection: stale ids
                 // inflated the 已选 count and made the eraser act on
                 // screenshots no longer on screen.

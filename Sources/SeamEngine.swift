@@ -491,8 +491,8 @@ enum SeamEngine {
             // a slow scroll is still possible. Applies whether the
             // zero peak came from the refined list or is added here.
             let discounted = sameScore - max(0, 1.2 - sameScore) * 4
-            peaks = peaks.map {
-                $0.shift == 0 ? (shift: 0, score: min($0.score, discounted)) : $0
+            for index in peaks.indices where peaks[index].shift == 0 {
+                peaks[index].score = min(peaks[index].score, discounted)
             }
             if !peaks.contains(where: { $0.shift == 0 }) {
                 peaks.append((0, discounted))
