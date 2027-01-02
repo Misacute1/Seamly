@@ -173,7 +173,6 @@ struct HistoryView: View {
 private struct HistoryThumbnail: View {
     let url: URL
     @State private var image: UIImage?
-    @State private var decodeFailed = false
 
     var body: some View {
         Group {
@@ -207,9 +206,6 @@ private struct HistoryThumbnail: View {
             // decoding; assigning then would flash the wrong thumbnail.
             guard !Task.isCancelled else { return }
             image = decoded
-            // A corrupt/truncated history file spun forever on the
-            // loading indicator with no way to tell it had failed.
-            decodeFailed = decoded == nil
         }
     }
 }
@@ -229,6 +225,7 @@ private struct HistoryDetailView: View {
     // Decoded once: UIImage(contentsOfFile:) in body re-decoded the
     // whole long image on every chrome toggle / re-render.
     @State private var image: UIImage?
+    @State private var decodeFailed = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -271,6 +268,9 @@ private struct HistoryDetailView: View {
             // switch mid-decode must not flash the previous image.
             guard !Task.isCancelled else { return }
             image = decoded
+            // A corrupt/truncated history file spun forever on the
+            // loading indicator with no way to tell it had failed.
+            decodeFailed = decoded == nil
         }
         .alert("提示", isPresented: Binding(get: { statusText != nil }, set: { if !$0 { statusText = nil } })) {
             Button("好", role: .cancel) { statusText = nil }
