@@ -494,10 +494,22 @@ enum SeamEngine {
         for i in 0..<(hi - lo) { prefix[i + 1] = prefix[i] + rowDiff[i] }
         var bestY = (lo + hi) / 2
         var bestValue = Double.greatestFiniteMagnitude
+        // Near-tie break toward the middle of the search range:
+        // strict first-minimum put the seam on the first row of
+        // a wide blank band, hard against the text above it, so
+        // a shift estimate off by a few pixels ghosted that
+        // text line. A tiny centre penalty (max 0.02, far below
+        // any real row-diff gap) centres the seam in the band
+        // without ever overriding a genuinely cleaner band
+        // off-centre (simulated blank band 1450-1550 in
+        // 1000..<2000: seam 1460 -> 1500).
+        let mid = Double(lo + hi) / 2
+        let halfRange = max(1.0, Double(hi - lo) / 2)
         for y in stride(from: lo, to: hi, by: 2) {
             let from = max(lo, y - half) - lo
             let to = min(hi, y + half) - lo
             let value = (prefix[to] - prefix[from]) / Double(to - from)
+                + 0.02 * abs(Double(y) - mid) / halfRange
             if value < bestValue {
                 bestValue = value
                 bestY = y

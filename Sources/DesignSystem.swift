@@ -23,9 +23,12 @@ enum SeamStyle {
     // SeamBackdrop lays a soft dark gradient under it (see
     // below) plus seamReadableShadow on key labels.
     static var onCustomBackground: Bool {
+        // Decodable, not merely present: a corrupt/truncated
+        // background file left SeamBackdrop on the pale default
+        // wash while ink stayed white — white text on near-white.
+        // load() is stamp-cached, so this is a stat, not a decode.
         UserDefaults.standard.integer(forKey: "customBackgroundRevision") > 0
-            && FileManager.default.fileExists(
-                atPath: SeamBackgroundStore.fileURL.path)
+            && SeamBackgroundStore.load() != nil
     }
     static var ink: Color {
         onCustomBackground ? .white : Color(white: 0.10)
@@ -258,6 +261,7 @@ struct FloatingSquareButtonLabel: View {
         Image(systemName: icon)
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(SeamStyle.ink)
+            .seamReadableShadow()
             .frame(width: 48, height: 48)
             .seamCard(radius: 14, interactive: true)
             .overlay {

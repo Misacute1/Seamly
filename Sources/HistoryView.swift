@@ -110,7 +110,7 @@ struct HistoryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass")
                                     .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
-                                TextField("搜索日期、尺寸或大小", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
+                                TextField("", text: $query, prompt: Text("搜索日期、尺寸或大小").foregroundStyle(SeamStyle.secondaryInk)).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
                                     // Search key did nothing: the
                                     // keyboard stayed up covering
                                     // the results it just filtered.
