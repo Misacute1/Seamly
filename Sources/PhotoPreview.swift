@@ -221,11 +221,19 @@ struct SeamResultPreviewView: View {
                     VStack(spacing: 10) {
                         if showSeams {
                             LiquidPreviewCapsule {
-                                Text(seamDetail.isEmpty ? "无接缝数据" : "接缝位移 \(seamDetail)")
-                                    .font(.seam(13))
-                                    .foregroundStyle(.black.opacity(0.88))
-                                    .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
-                                    .multilineTextAlignment(.center)
+                                // A long recording carries up to 79
+                                // seam values; uncapped, the capsule
+                                // grew over most of the preview.
+                                // Cap it and scroll inside instead.
+                                ScrollView(.vertical) {
+                                    Text(seamDetail.isEmpty ? "无接缝数据" : "接缝位移 \(seamDetail)")
+                                        .font(.seam(13))
+                                        .foregroundStyle(.black.opacity(0.88))
+                                        .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .frame(maxHeight: 132)
+                                .scrollIndicators(.hidden)
                             }
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }

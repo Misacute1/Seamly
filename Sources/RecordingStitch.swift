@@ -112,16 +112,41 @@ enum RecordingStitch {
     /// deleted the live session — every later frame wrote into a
     /// deleted directory and the rest of the recording was lost.
     static var isRecordingLive: Bool {
+        isLive(heartbeat: heartbeat(), sessions: sessions())
+    }
+
+    private static func isLive(
+        heartbeat beat: Heartbeat?,
+        sessions all: [(dir: URL, frames: [URL], finished: Bool, modified: Date)]
+    ) -> Bool {
         // Only stages a running broadcast actually reports count
         // as live. "launched" is written in init, before the user
         // even confirms the picker: cancelling the picker left a
         // fresh launched heartbeat next to an older unfinished
         // session, and pendingSession() then refused to stitch
         // that recording for the whole foreground visit.
-        guard let beat = heartbeat(), beat.age <= 15,
+        guard let beat, beat.age <= 15,
               ["started", "recording", "paused", "frame-write-failed"]
                 .contains(beat.stage) else { return false }
-        return sessions().contains { !$0.finished }
+        return all.contains { !$0.finished }
+    }
+
+    /// Heartbeat + newest session + liveness from one directory
+    /// scan. The status line used to call heartbeat(),
+    /// latestSessionInfo() and isRecordingLive separately: two
+    /// full Recordings scans (every session dir listed, every
+    /// manifest read) and two heartbeat reads per status refresh,
+    /// on the main actor, every foreground and every 2s poll tick
+    /// while a recording settles.
+    static func statusSnapshot()
+        -> (heartbeat: Heartbeat?, latest: SessionInfo?, live: Bool) {
+        let beat = heartbeat()
+        let all = sessions()
+        let latest = all.first.map {
+            SessionInfo(frameCount: $0.frames.count, finished: $0.finished,
+                        age: Date().timeIntervalSince($0.modified))
+        }
+        return (beat, latest, isLive(heartbeat: beat, sessions: all))
     }
 
     /// Oldest recording ready to stitch. Accepts finished sessions, and
@@ -133,8 +158,11 @@ enum RecordingStitch {
     /// chains to the next pending session), instead of the newest
     /// stitching first and the older one overwriting its result.
     static func pendingSession() -> PendingSession? {
-        if isRecordingLive { return nil }
+        // One scan: isRecordingLive + sessions() listed every
+        // session directory twice per call, and the foreground
+        // poll calls this every 2 seconds while settling.
         let all = sessions()
+        if isLive(heartbeat: heartbeat(), sessions: all) { return nil }
         // Newest session still fresh/unfinished: it is the recording
         // the user just stopped (finished flag may land a beat
         // later) or one still running. Falling through to an older

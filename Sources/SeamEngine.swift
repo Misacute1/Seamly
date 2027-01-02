@@ -341,7 +341,9 @@ enum SeamEngine {
             if needsScan, let previousSignature, let currentSignature {
                 seams.append(optimalSeam(previousSignature, currentSignature,
                                          shift: shift, height: height,
-                                         lowerBound: lowerBound))
+                                         lowerBound: lowerBound,
+                                         bars: fixedBars(previousSignature,
+                                                         currentSignature)))
             } else {
                 seams.append(max(lowerBound,
                                  midpointSeam(shift: shift, height: height)))
@@ -381,14 +383,41 @@ enum SeamEngine {
     /// so the seam naturally avoids them when the overlap allows.
     private static func optimalSeam(_ a: Signature, _ b: Signature,
                                     shift: Int, height: Int,
-                                    lowerBound: Int) -> Int {
+                                    lowerBound: Int,
+                                    bars: (top: Int, bottom: Int) = (0, 0)) -> Int {
         let overlap = height - shift
         guard shift >= 0, overlap > 32 else {
             return max(lowerBound, midpointSeam(shift: shift, height: height))
         }
         let margin = min(Int(Double(height) * 0.05), overlap / 4)
-        let lo = max(shift + margin, lowerBound)
-        let hi = height - margin
+        var lo = max(shift + margin, lowerBound)
+        var hi = height - margin
+        // Keep the seam out of the fixed chrome when the overlap
+        // allows it. The 5% margin is thinner than a real header
+        // (~300px) or tab bar (~240px) on a 2868-tall shot, so a
+        // seam in a blank band could sit at shift+193: the first
+        // slice already contains the whole header, then the
+        // second slice starts inside it and repeats its lower
+        // half (segmented control and all) mid-image; mirrored
+        // at the tab bar. The row diff cannot see this — it only
+        // compares rows at the seam, and the repeated chrome sits
+        // below it. Synthetic periodic list (2868 tall, header
+        // 300, tab 240, shift 700): old seam 893 (second slice
+        // starts at header row 193), chrome-bounded seam starts
+        // the second slice at row 300 exactly. Only for shift > 0:
+        // a static pair's seam inside the header reconstructs it
+        // once across the two slices, nothing repeats. When the
+        // bounded range is too narrow to hold a blank band
+        // (huge scroll step, or bars over-detected into blank
+        // content), fall back to the margin range unchanged.
+        if shift > 0 {
+            let boundedLo = max(lo, shift + bars.top)
+            let boundedHi = min(hi, height - bars.bottom)
+            if boundedHi - boundedLo >= max(96, height / 24) {
+                lo = boundedLo
+                hi = boundedHi
+            }
+        }
         guard hi > lo else {
             return min(height, max(lowerBound,
                                    midpointSeam(shift: shift, height: height)))

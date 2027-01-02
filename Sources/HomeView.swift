@@ -352,7 +352,8 @@ struct HomeView: View {
                                             }
                                         }
                                     }
-                                    .frame(width: thumbnailWidth(for: asset), height: 208)
+                                    .frame(width: thumbnailWidth(for: asset),
+                                           height: thumbnailHeight(for: asset))
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     .overlay {
                                         if selectedIDs.contains(asset.localIdentifier) {
@@ -535,6 +536,17 @@ struct HomeView: View {
         guard asset.pixelHeight > 0 else { return 100 }
         let aspect = CGFloat(asset.pixelWidth) / CGFloat(asset.pixelHeight)
         return min(170, max(94, 208 * aspect))
+    }
+
+    /// Height follows the shot's aspect at the strip width: a
+    /// landscape batch (aspect ~2.2, width capped at 170) sat in
+    /// a fixed 208pt frame as a 78pt image floating in 130pt of
+    /// empty glass, with the selection border drawn around the
+    /// empty area instead of the shot.
+    private func thumbnailHeight(for asset: PHAsset) -> CGFloat {
+        guard asset.pixelWidth > 0, asset.pixelHeight > 0 else { return 208 }
+        let aspect = CGFloat(asset.pixelWidth) / CGFloat(asset.pixelHeight)
+        return min(208, thumbnailWidth(for: asset) / aspect)
     }
 
     private var toolsPanel: some View {
@@ -726,14 +738,15 @@ struct HomeView: View {
         guard RecordingStitch.containerAvailable else {
             return "⚠️ 共享容器不可用：签名给的组（\(RecordingStitch.appGroupCandidates.joined(separator: "、"))）都打不开，主软件和扩展要勾同一个 App Group。主包名：\(mainID)。"
         }
-        guard let beat = RecordingStitch.heartbeat() else {
+        let snapshot = RecordingStitch.statusSnapshot()
+        guard let beat = snapshot.heartbeat else {
             return "扩展还没被拉起过：点左边按钮，在系统弹窗里选「拼图录屏」开始录。录过还没这行变化，就是签名把扩展挡住了。当前组：\(RecordingStitch.appGroup)。主包名：\(mainID)。"
         }
-        if let info = RecordingStitch.latestSessionInfo() {
+        if let info = snapshot.latest {
             // A static screen mid-recording leaves the manifest
             // stale; that read as 待拼接 here (and used to stitch
             // + delete the live session). Fresh heartbeat = live.
-            if RecordingStitch.isRecordingLive {
+            if snapshot.live {
                 return "录屏进行中：已录 \(info.frameCount) 帧，滚完停止后回 Seamly 自动拼接。"
             }
             if info.finished || info.age > 20 {

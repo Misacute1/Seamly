@@ -327,7 +327,13 @@ private struct HistoryThumbnail: View {
     var body: some View {
         Group {
             if let image {
+                // Top-aligned crop: scaledToFill centred the
+                // overflow, so a long image's thumbnail showed a
+                // slice from its middle instead of its head —
+                // the part that identifies it in the list.
                 Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: 58, height: 76, alignment: .top)
+                    .clipped()
             } else {
                 ZStack {
                     LinearGradient(colors: [Color(red: 0.98, green: 0.88, blue: 0.93),
