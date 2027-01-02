@@ -20,7 +20,10 @@ struct SeamRecord: Identifiable, Equatable {
         self.bytes = bytes
         self.width = width
         self.height = height
-        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(width) × \(height)"
+        // Lowercased once here so the search filter is a plain
+        // contains; localizedStandardContains re-ran locale
+        // folding over every record on every keystroke.
+        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(width) × \(height)".lowercased()
     }
 }
 

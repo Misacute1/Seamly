@@ -431,6 +431,10 @@ enum SeamEngine {
                 (min(bars.top, Int(Double(height) * 0.16)), bars.bottom),
                 (min(bars.top, Int(Double(height) * 0.16)),
                  min(bars.bottom, Int(Double(height) * 0.09))),
+                (bars.top, max(bars.bottom, Int(Double(height) * 0.09))),
+                (max(bars.top, Int(Double(height) * 0.10)), bars.bottom),
+                (max(bars.top, Int(Double(height) * 0.10)),
+                 max(bars.bottom, Int(Double(height) * 0.09))),
                 (0, 0),
             ]
             for variant in variants
@@ -518,6 +522,32 @@ enum SeamEngine {
             let retry = attempt(expandedBottom, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: expandedBottom) }
         }
+        // Minimum-chrome variants: a translucent tab bar over a
+        // scrolling list detects as bottom=0, so overlay rows
+        // pollute the scoring band and the true peak scores ~20.
+        // The 12.5% expansion above excludes them but also caps
+        // the reachable shift below a large scroll step (synthetic
+        // 2868 shot, chrome 300/240, shift 2100: expanded caps at
+        // 2043, a 9% bottom floor reaches 2143 and the true peak
+        // scores 0). Same for a translucent header at 10%.
+        let minBottom = (top: bars.top,
+                         bottom: max(bars.bottom, Int(Double(height) * 0.09)))
+        if minBottom.bottom != bars.bottom {
+            let retry = attempt(minBottom, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: minBottom) }
+        }
+        let minTop = (top: max(bars.top, Int(Double(height) * 0.10)),
+                      bottom: bars.bottom)
+        if minTop.top != bars.top {
+            let retry = attempt(minTop, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: minTop) }
+        }
+        let minBoth = (top: max(bars.top, Int(Double(height) * 0.10)),
+                       bottom: max(bars.bottom, Int(Double(height) * 0.09)))
+        if minBoth.top != bars.top || minBoth.bottom != bars.bottom {
+            let retry = attempt(minBoth, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: minBoth) }
+        }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as
         // content, or white rows read as chrome). A broken seam here
@@ -545,7 +575,14 @@ enum SeamEngine {
         // Small screenshot scrolls (a few text lines) are real
         // shifts; the old floor (35px on a 2868-tall shot) made
         // them unmatchable and broke the batch into segments.
-        let minShift = bestEffort ? 0 : max(12, height / 160)
+        // Even the 17px floor left 2-15px scrolls unmatched: the
+        // true peak sat below the search range, the best in-range
+        // peak was an alias the reliability gate rightly rejected,
+        // and the batch broke. Synthetic regression (2868-tall
+        // varied/hue lists): floor 2 hits 2-15px exactly, static
+        // pairs still return 0 via sameScore, unrelated pairs
+        // still return nil.
+        let minShift = bestEffort ? 0 : max(2, height / 1400)
         guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
 
         let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2)?.value

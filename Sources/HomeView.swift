@@ -106,6 +106,11 @@ struct HomeView: View {
                 // inflated the 已选 count and made the eraser act on
                 // screenshots no longer on screen.
                 selectedIDs.formIntersection(ids)
+                // Batch emptied while selecting: both header buttons
+                // disable on an empty batch, so selection mode could
+                // never be exited and the next batch arrived already
+                // in 选取 mode.
+                if ids.isEmpty { isSelecting = false }
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshAndMaybeAutoStitch() } }
@@ -280,7 +285,13 @@ struct HomeView: View {
                                 Button {
                                     if let guardPress = longPressTapGuard,
                                        guardPress.id == asset.localIdentifier,
-                                       Date().timeIntervalSince(guardPress.at) < 5.0 {
+                                       // The release tap fires right
+                                       // after the long press ends;
+                                       // a 5s guard also swallowed a
+                                       // genuine tap when the press
+                                       // had dragged off the button
+                                       // and no release tap ever came.
+                                       Date().timeIntervalSince(guardPress.at) < 1.0 {
                                         longPressTapGuard = nil
                                     } else if isSelecting { toggleSelected(asset.localIdentifier) }
                                     else { previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails)) }
@@ -366,11 +377,21 @@ struct HomeView: View {
                             startPoint: .topLeading, endPoint: .bottomTrailing))
                         .frame(width: 52, height: 52)
                         .glassEffect(.clear, in: .circle)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
                             .font(.seam(16))
                         Text("连续截几张屏幕，回来后自动识别")
                             .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                        HStack(spacing: 6) {
+                            ForEach(["保留几行重叠", "一分钟内连截"], id: \.self) { hint in
+                                Text(hint)
+                                    .font(.seam(11))
+                                    .foregroundStyle(SeamStyle.secondaryInk)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .glassEffect(.clear, in: .capsule)
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -536,6 +557,13 @@ struct HomeView: View {
             .padding(16)
             .seamCard(radius: 18)
             HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "record.circle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .padding(.top, 1)
                 Text(recordingStatus.isEmpty ? recordingStatusText() : recordingStatus)
                     .font(.seam(13))
                     .foregroundStyle(SeamStyle.ink)
@@ -728,7 +756,9 @@ struct HomeView: View {
                             .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 } header: {
-                    Text("自定义背景")
+                    Label("自定义背景", systemImage: "photo.on.rectangle.angled")
+                        .font(.seam(13))
+                        .foregroundStyle(SeamStyle.secondaryInk)
                 }
                 .listRowBackground(Color.white.opacity(0.28))
                 Section {
@@ -849,7 +879,21 @@ struct HomeView: View {
             }
             Text("拖动滑杆或点加减微调，预览实时更新，保存与分享使用调整后的结果。")
                 .font(.seam(14)).foregroundStyle(SeamStyle.secondaryInk)
+            // No way back once a slider moved: restoring the
+            // automatic shifts meant re-stitching from scratch.
+            if seamShifts != seamOriginalShifts {
+                Button {
+                    seamShifts = seamOriginalShifts
+                    scheduleSeamRender()
+                } label: {
+                    GlassActionLabel(title: "恢复自动位移", icon: "arrow.counterclockwise")
+                }
+                .buttonStyle(.plain)
+                .disabled(isWorking)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
+        .animation(.easeInOut(duration: 0.22), value: seamShifts == seamOriginalShifts)
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .seamCard(radius: 18)
@@ -1002,6 +1046,13 @@ struct HomeView: View {
                         colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
                                  Color(red: 0.58, green: 0.42, blue: 0.96)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 56, height: 56)
+                    .glassEffect(.clear, in: .circle)
+                    .overlay(Circle().strokeBorder(
+                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.65),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.65)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.2))
                 ProgressView(value: progress).frame(width: 180)
                     .tint(Color(red: 0.92, green: 0.36, blue: 0.62))
                 Text("\(Int((progress * 100).rounded()))%")

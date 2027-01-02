@@ -36,9 +36,9 @@ struct HistoryView: View {
     }
 
     private var filtered: [SeamRecord] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return records }
-        return records.filter { $0.searchText.localizedStandardContains(trimmed) }
+        return records.filter { $0.searchText.contains(trimmed) }
     }
 
     var body: some View {
