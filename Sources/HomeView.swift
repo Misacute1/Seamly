@@ -1053,9 +1053,9 @@ struct HomeView: View {
                             // gradient (white ink sits on it),
                             // not the old white veil.
                             .overlay(LinearGradient(
-                                colors: [Color.black.opacity(0.30),
-                                         Color.black.opacity(0.14),
-                                         Color.black.opacity(0.32)],
+                                colors: [Color.black.opacity(0.22),
+                                         Color.black.opacity(0.06),
+                                         Color.black.opacity(0.24)],
                                 startPoint: .top, endPoint: .bottom))
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1150,7 +1150,7 @@ struct HomeView: View {
                 // result still caps at 540 and scrolls.
                 .frame(height: min(540, max(240,
                     340 * image.size.height / max(image.size.width, 1))))
-                .background(Color.white.opacity(0.18))
+                .background(Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(
                     LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.45),
@@ -1820,7 +1820,7 @@ private struct DashboardTile: View {
                              Color(red: 0.58, green: 0.42, blue: 0.96)],
                     startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 38, height: 38)
-                .glassEffect(.clear, in: .circle)
+                .glassEffect(.clear.interactive(), in: .circle)
                 .overlay(Circle().strokeBorder(
                     LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
                                             Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],

@@ -39,12 +39,11 @@ enum SeamStyle {
     static var tertiaryInk: Color {
         onCustomBackground ? Color.white.opacity(0.72) : Color(white: 0.52)
     }
-    /// Settings form rows: translucent white rows washed white
-    /// text out over a custom background; dark glass instead.
-    static var rowBackground: Color {
-        onCustomBackground ? Color.black.opacity(0.20)
-                           : Color.white.opacity(0.28)
-    }
+    /// Settings form rows: fully transparent — the backdrop
+    /// shows straight through, no translucent white/black
+    /// slab over the user's picture. White ink + the
+    /// backdrop gradient keep the labels readable.
+    static var rowBackground: Color { .clear }
     static let canvas = Color.white
 }
 
@@ -53,7 +52,7 @@ extension View {
     /// background; a no-op on the default pale backdrop.
     func seamReadableShadow() -> some View {
         shadow(color: SeamStyle.onCustomBackground
-                   ? Color.black.opacity(0.38) : .clear,
+                   ? Color.black.opacity(0.45) : .clear,
                radius: 2, y: 1)
     }
 }
@@ -172,7 +171,7 @@ struct SeamCard: ViewModifier {
             .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
             .overlay {
                 shape.strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(0.85),
+                    LinearGradient(colors: [Color.white.opacity(0.40),
                                             Color(red: 0.96, green: 0.45, blue: 0.72, opacity: 0.28),
                                             Color(red: 0.62, green: 0.50, blue: 0.98, opacity: 0.22),
                                             Color.black.opacity(0.06)],
@@ -183,7 +182,7 @@ struct SeamCard: ViewModifier {
             }
             // 粉紫-tinted shadow instead of neutral black, so the
             // glass cards sit in the pink/lavender backdrop light.
-            .shadow(color: Color(red: 0.72, green: 0.42, blue: 0.78).opacity(0.16),
+            .shadow(color: Color(red: 0.72, green: 0.42, blue: 0.78).opacity(0.10),
                     radius: 14, x: 0, y: 5)
     }
 }
@@ -309,9 +308,9 @@ struct SeamBackdrop: View {
                 // The gradient is strongest at the top/bottom
                 // where the header and links sit.
                 LinearGradient(
-                    colors: [Color.black.opacity(0.30),
-                             Color.black.opacity(0.14),
-                             Color.black.opacity(0.32)],
+                    colors: [Color.black.opacity(0.22),
+                             Color.black.opacity(0.06),
+                             Color.black.opacity(0.24)],
                     startPoint: .top, endPoint: .bottom)
             } else {
                 Color(white: 0.97)

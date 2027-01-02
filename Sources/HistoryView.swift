@@ -118,6 +118,8 @@ struct HistoryView: View {
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
                                         Image(systemName: "xmark.circle.fill")
+                                            .frame(width: 28, height: 28)
+                                            .glassEffect(.clear.interactive(), in: .circle)
                                             .foregroundStyle(LinearGradient(
                                                 colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
                                                          Color(red: 0.62, green: 0.50, blue: 0.98)],
@@ -210,7 +212,7 @@ struct HistoryView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("\(record.date.formatted(date: .abbreviated, time: .shortened))，\(record.width) × \(record.height)")
-                                .seamCard(radius: 20)
+                                .seamCard(radius: 20, interactive: true)
                                 .contextMenu {
                                     Button(role: .destructive) {
                                         do {
