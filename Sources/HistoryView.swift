@@ -235,9 +235,18 @@ struct HistoryView: View {
             HistoryDetailView(record: record,
                               onClose: { selected = nil },
                               onDelete: {
-                                  try? SeamHistory.delete(record)
+                                  do {
+                                      try SeamHistory.delete(record)
+                                  } catch {
+                                      // Keep the detail open so its
+                                      // own alert can say the delete
+                                      // failed; closing silently
+                                      // looked like it worked.
+                                      return false
+                                  }
                                   reload()
                                   selected = nil
+                                  return true
                               },
                               onStatus: { statusText = $0 })
         }
@@ -311,7 +320,7 @@ private struct HistoryThumbnail: View {
 private struct HistoryDetailView: View {
     let record: SeamRecord
     let onClose: () -> Void
-    let onDelete: () -> Void
+    let onDelete: () -> Bool
     let onStatus: (String) -> Void
     @State private var confirmDelete = false
     @State private var chromeVisible = true
@@ -373,7 +382,9 @@ private struct HistoryDetailView: View {
             Button("好", role: .cancel) { statusText = nil }
         } message: { Text(statusText ?? "") }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("删除", role: .destructive, action: onDelete)
+            Button("删除", role: .destructive) {
+                if !onDelete() { statusText = "这张没删掉，还在拼接历史里。" }
+            }
             Button("取消", role: .cancel) {}
         }
     }

@@ -356,8 +356,11 @@ struct HomeView: View {
                                 })
                                 .accessibilityLabel(isSelecting ? "选取第 \(index + 1) 张截图" : "查看第 \(index + 1) 张截图")
                                 Text("\(index + 1)")
-                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(SeamStyle.secondaryInk)
+                                    .padding(.horizontal, 8).padding(.vertical, 2)
+                                    .glassEffect(.clear, in: .capsule)
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                             }
                         }
                     }
@@ -663,6 +666,11 @@ struct HomeView: View {
                 title: "Seamly 录屏拼接失败", body: error.localizedDescription)
             showError(error)
         }
+        // Photos picked while the recording stitched queued a
+        // pending manual stitch; only the batch/manual paths
+        // drained that queue, so the pick sat unstitched until
+        // some later job happened to run.
+        await runPendingManualStitch()
     }
 #endif
 
@@ -872,7 +880,18 @@ struct HomeView: View {
                             .font(.seam(17)).foregroundStyle(SeamStyle.ink)
                         Spacer()
                         Text("\(Int(seamShifts[index].rounded()))")
-                            .font(.system(size: 17, weight: .semibold).monospacedDigit()).foregroundStyle(SeamStyle.blue)
+                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(LinearGradient(
+                                colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                         Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                startPoint: .leading, endPoint: .trailing))
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .glassEffect(.clear, in: .capsule)
+                            .overlay(Capsule().strokeBorder(
+                                LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                        Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                               startPoint: .leading, endPoint: .trailing),
+                                lineWidth: 1))
                     }
                     HStack(spacing: 10) {
                         Button { adjustSeam(index, by: -10) } label: {

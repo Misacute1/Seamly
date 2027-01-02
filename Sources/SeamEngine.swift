@@ -166,13 +166,24 @@ enum SeamEngine {
                     imageStart = 1
                 }
                 var joined: [Int] = []
+                var firstIncluded = true
                 for segment in segments[segmentIndex...] {
-                    if !joined.isEmpty || (segmentIndex > 0 && segment.range.lowerBound > 1) {
+                    // A seam shift belongs before every included
+                    // segment except the first. Keying that on
+                    // joined.isEmpty dropped the seam whenever the
+                    // first included segment was a single frame
+                    // (picker-trimmed head, or two breaks in a
+                    // row): shifts came up one short and render
+                    // threw renderFailed on a stitchable recording
+                    // (partition simulation: 127 bad cases of
+                    // n=2...9, zero after this fix).
+                    if !firstIncluded {
                         // Never stack a whole frame (repeats a full
                         // screen at the tail); reuse the last known
                         // scroll step as the seam estimate.
                         joined.append(joined.last ?? segment.shifts.first ?? height * 2 / 3)
                     }
+                    firstIncluded = false
                     joined.append(contentsOf: segment.shifts)
                 }
                 let range = imageStart..<images.count
@@ -465,8 +476,10 @@ enum SeamEngine {
                 (bars.top, max(bars.bottom, Int(Double(height) * 0.36))),
                 (0, 0),
             ]
+            var seenVariants = Set<String>()
             for variant in variants
-            where variant.top != baseBars.top || variant.bottom != baseBars.bottom {
+            where (variant.top != baseBars.top || variant.bottom != baseBars.bottom)
+                && seenVariants.insert("\(variant.top),\(variant.bottom)").inserted {
                 let extra = attempt(variant, relaxed: true, bestEffort: true)
                 let penalty = max(0, Double((variant.top + variant.bottom)
                     - (baseBars.top + baseBars.bottom)) / Double(height)) * 6
@@ -892,13 +905,21 @@ enum SeamEngine {
             // extended deep into content and capped the reachable
             // shift (synthetic: chrome 300 + hue band detected as
             // top 745 in gray, 314 in RGB).
-            for x in 0..<a.width {
+            // Every-other-column sampling, same as optimalSeam:
+            // bar detection only needs the row mean, and the
+            // full-width pass ran once per pair per variant
+            // chain. Synthetic chrome cases (2868/2400/1920,
+            // bars 0...450): detected bars identical or within
+            // 1 row of the full-width pass.
+            var sampled = 0
+            for x in stride(from: 0, to: a.width, by: 2) {
                 let ai = (row + x) * 3
                 total += abs(Int(a.rgb[ai]) - Int(b.rgb[ai]))
                     + abs(Int(a.rgb[ai + 1]) - Int(b.rgb[ai + 1]))
                     + abs(Int(a.rgb[ai + 2]) - Int(b.rgb[ai + 2]))
+                sampled += 1
             }
-            rowDiff[y] = Double(total) / Double(a.width * 3)
+            rowDiff[y] = Double(total) / Double(max(1, sampled) * 3)
         }
         // Smooth over ~21 rows so single particle rows do not break a bar.
         let window = max(5, (height / 140) | 1)
