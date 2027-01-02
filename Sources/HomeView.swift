@@ -146,8 +146,15 @@ struct HomeView: View {
             }
             .onChange(of: manualSelection) { _, items in
                 // build21 behaviour: choosing 2+ screenshots starts stitching.
+                // Dropping below 2 clears the signature: deselecting
+                // to one shot and re-picking the same pair used to
+                // match the stale signature and never auto-stitch.
+                // Items without identifiers get no dedupe at all
+                // instead of an empty signature that blocked every
+                // auto-stitch.
+                guard items.count >= 2 else { manualSignature = ""; return }
                 let signature = items.map(\.itemIdentifier).compactMap { $0 }.joined(separator: "|")
-                guard items.count >= 2, !signature.isEmpty, signature != manualSignature else { return }
+                guard signature.isEmpty || signature != manualSignature else { return }
                 manualSignature = signature
                 if isWorking {
                     // Picking photos mid-stitch used to be dropped
@@ -236,7 +243,11 @@ struct HomeView: View {
                                     startPoint: .leading, endPoint: .trailing))
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .glassEffect(.clear, in: .capsule)
-                                .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                                .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
                         }
                     }
                     if batch.assets.count >= 2 {

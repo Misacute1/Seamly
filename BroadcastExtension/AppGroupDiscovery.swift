@@ -63,7 +63,13 @@ enum SeamlyAppGroup {
     /// embedded.mobileprovision. The profile is a CMS blob wrapping an
     /// XML plist; slice the plist out and parse it. For the extension,
     /// Bundle.main is the .appex, so also look in the enclosing .app.
-    static var provisionedGroups: [String] {
+    /// Cached: candidates/identifier are read on every status
+    /// refresh, and re-reading + re-parsing the provisioning
+    /// profile each time was pure waste. The profile cannot
+    /// change while the process runs.
+    static let provisionedGroups: [String] = loadProvisionedGroups()
+
+    private static func loadProvisionedGroups() -> [String] {
         var urls: [URL] = []
         if let url = Bundle.main.url(
             forResource: "embedded", withExtension: "mobileprovision") {

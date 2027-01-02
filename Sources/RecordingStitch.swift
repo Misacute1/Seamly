@@ -188,13 +188,15 @@ enum RecordingStitch {
             images.append(image)
         }
         guard images.count >= 2 else { throw SeamInputError.notEnoughImages }
-        if images.count > 64 {
-            // Thin evenly, keeping first and last. The old cap of 40
-            // doubled the scroll step of an 80-frame recording and
-            // could erase the overlap the matcher needs; 64 keeps
-            // steps near-native while bounding render size.
-            let stride = Double(images.count - 1) / 63.0
-            images = (0..<64).map { images[Int((Double($0) * stride).rounded())] }
+        if images.count > 80 {
+            // Thin evenly, keeping first and last. The extension
+            // caps a recording at 80 frames, so a cap below that
+            // (64) thinned every long recording and stretched each
+            // scroll step ~25%, eating matcher overlap for no
+            // reason; 80 keeps steps native. Only a hand-assembled
+            // session can exceed it now.
+            let stride = Double(images.count - 1) / 79.0
+            images = (0..<80).map { images[Int((Double($0) * stride).rounded())] }
         }
         return images
     }

@@ -22,8 +22,13 @@ struct SeamRecord: Identifiable, Equatable {
         self.height = height
         // Lowercased once here so the search filter is a plain
         // contains; localizedStandardContains re-ran locale
-        // folding over every record on every keystroke.
-        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(width) × \(height)".lowercased()
+        // folding over every record on every keystroke. The ISO
+        // date is included because the abbreviated form never
+        // matches a typed "2027-01-02"; tall records also answer
+        // to 长图, matching the badge in the list.
+        let iso = date.formatted(.iso8601.year().month().day())
+        let tall = width > 0 && height > width * 2 ? " 长图" : ""
+        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(width) × \(height)\(tall)".lowercased()
     }
 }
 

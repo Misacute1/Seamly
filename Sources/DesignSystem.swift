@@ -153,6 +153,13 @@ struct SeamSectionTitle: View {
                     startPoint: .top, endPoint: .bottom))
                 .frame(width: 4, height: 18)
             Text(title).font(.seam(20)).foregroundStyle(SeamStyle.ink)
+            Image(systemName: "sparkle")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(LinearGradient(
+                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                             Color(red: 0.62, green: 0.50, blue: 0.98)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                .accessibilityHidden(true)
         }
         .accessibilityAddTraits(.isHeader)
     }

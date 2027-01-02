@@ -435,6 +435,7 @@ enum SeamEngine {
                 (max(bars.top, Int(Double(height) * 0.10)), bars.bottom),
                 (max(bars.top, Int(Double(height) * 0.10)),
                  max(bars.bottom, Int(Double(height) * 0.09))),
+                (bars.top, max(bars.bottom, Int(Double(height) * 0.36))),
                 (0, 0),
             ]
             for variant in variants
@@ -548,6 +549,19 @@ enum SeamEngine {
             let retry = attempt(minBoth, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: minBoth) }
         }
+        // Keyboard-up screenshots: the keyboard is ~35% of the
+        // height and identical in both shots, but fixedBars caps
+        // the bottom bar at 18%, so keyboard rows pollute the
+        // scoring band and every shift fails (synthetic 2868
+        // shot, 1000px keyboard: shifts 300-1200 all nil at the
+        // capped exclusion, all exact with a 36% bottom
+        // exclusion; unrelated keyboard shots still nil).
+        let keyboardBottom = (top: bars.top,
+                              bottom: max(bars.bottom, Int(Double(height) * 0.36)))
+        if keyboardBottom.bottom != bars.bottom {
+            let retry = attempt(keyboardBottom, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: keyboardBottom) }
+        }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as
         // content, or white rows read as chrome). A broken seam here
@@ -581,8 +595,11 @@ enum SeamEngine {
         // and the batch broke. Synthetic regression (2868-tall
         // varied/hue lists): floor 2 hits 2-15px exactly, static
         // pairs still return 0 via sameScore, unrelated pairs
-        // still return nil.
-        let minShift = bestEffort ? 0 : max(2, height / 1400)
+        // still return nil. Floor 1 (build87): a 1px scroll was
+        // still unmatched at floor 2; synthetic 1px shifts on
+        // three seeds hit exactly at floor 1, static still 0,
+        // unrelated still nil.
+        let minShift = bestEffort ? 0 : 1
         guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
 
         let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2)?.value
