@@ -101,10 +101,18 @@ final class ScreenshotBatchStore: ObservableObject {
             var index = start + 1
             while index < assets.count && group.count < 20 {
                 guard let previous = group.last?.creationDate, let current = assets[index].creationDate,
-                      previous.timeIntervalSince(current) <= 60,
-                      assets[index].pixelWidth == group[0].pixelWidth,
-                      assets[index].pixelHeight == group[0].pixelHeight else { break }
-                group.append(assets[index])
+                      previous.timeIntervalSince(current) <= 60 else { break }
+                // A different-size shot interleaved in the burst (a
+                // cropped screenshot, a landscape grab) used to break
+                // the group here, silently dropping every same-size
+                // shot after it from 最近一批 (synthetic: 4-shot
+                // burst with one cropped shot in the middle grouped
+                // as 2). Skip it instead; the 60s gap check above
+                // still bounds the burst in time.
+                if assets[index].pixelWidth == group[0].pixelWidth,
+                   assets[index].pixelHeight == group[0].pixelHeight {
+                    group.append(assets[index])
+                }
                 index += 1
             }
             if group.count >= 2 { return Array(group.reversed()) }

@@ -141,7 +141,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
                                       with sampleBufferType: RPSampleBufferType) {
-        guard sampleBufferType == .video, !finished,
+        // Paused broadcasts must not save frames: if buffers keep
+        // arriving during a pause (user switched apps / locked the
+        // screen), those frames are unrelated content that breaks
+        // the seam chain on resume.
+        guard sampleBufferType == .video, !finished, pausedAt == nil,
               let dir = sessionDir else { return }
         if frameCount >= Self.maxFrames {
             // Going silent here left manifest finished=false; after

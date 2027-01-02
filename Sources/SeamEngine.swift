@@ -451,6 +451,14 @@ enum SeamEngine {
                         merged.append(adjusted)
                     }
                 }
+                // Early stop: once a variant has produced a strong
+                // peak (≤3, well under every reliability bar), the
+                // DP already has a trustworthy candidate; running
+                // the remaining bar variants only adds alias peaks
+                // at a full coarse scan each (up to 11 scans per
+                // weak pair). Weak pairs with no strong peak still
+                // run every variant exactly as before.
+                if let best = merged.map(\.score).min(), best <= 3 { break }
             }
             merged.sort { $0.score < $1.score }
             return ShiftCandidates(shift: base.shift,

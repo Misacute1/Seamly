@@ -326,7 +326,11 @@ struct HomeView: View {
                                     .overlay {
                                         if selectedIDs.contains(asset.localIdentifier) {
                                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .strokeBorder(SeamStyle.blue, lineWidth: 3)
+                                                .strokeBorder(LinearGradient(
+                                                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                                             Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                                    startPoint: .topLeading, endPoint: .bottomTrailing),
+                                                    lineWidth: 3)
                                         }
                                     }
                                     .overlay(alignment: .topTrailing) {

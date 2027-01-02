@@ -38,7 +38,14 @@ struct HistoryView: View {
     private var filtered: [SeamRecord] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return records }
-        return records.filter { $0.searchText.contains(trimmed) }
+        // Tokenised AND search: "2027 长图" or "1320 长图" never
+        // matched as one substring (the words sit in different
+        // parts of searchText), so multi-word queries always came
+        // back empty. Every token must appear somewhere instead.
+        let tokens = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        return records.filter { record in
+            tokens.allSatisfy { record.searchText.contains($0) }
+        }
     }
 
     var body: some View {
