@@ -82,7 +82,12 @@ final class ScreenshotBatchStore: ObservableObject {
         if authorization == .notDetermined {
             authorization = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         }
-        guard authorization == .authorized || authorization == .limited else { assets = []; return }
+        guard authorization == .authorized || authorization == .limited else {
+            assets = []
+            thumbnails = [:]
+            cancelThumbnailRequests()
+            return
+        }
 
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "(mediaSubtype & %d) != 0 AND mediaType == %d AND creationDate > %@",
@@ -148,13 +153,27 @@ final class ScreenshotBatchStore: ObservableObject {
         return []
     }
 
+    /// In-flight thumbnail requests. Every foreground refresh
+    /// issued a fresh set without cancelling the previous one, so
+    /// requests for batches no longer on screen piled up in
+    /// PHImageManager and competed with the visible batch.
+    private var thumbnailRequestIDs: [PHImageRequestID] = []
+
+    private func cancelThumbnailRequests() {
+        for id in thumbnailRequestIDs {
+            PHImageManager.default().cancelImageRequest(id)
+        }
+        thumbnailRequestIDs = []
+    }
+
     private func loadThumbnails(generation: Int) {
+        cancelThumbnailRequests()
         let manager = PHImageManager.default()
         for asset in assets {
             let options = PHImageRequestOptions()
             options.deliveryMode = .opportunistic
             options.resizeMode = .fast
-            manager.requestImage(for: asset, targetSize: CGSize(width: 360, height: 600),
+            let requestID = manager.requestImage(for: asset, targetSize: CGSize(width: 360, height: 600),
                                  contentMode: .aspectFit, options: options) { [weak self] image, _ in
                 guard let image else { return }
                 Task { @MainActor in
@@ -163,6 +182,7 @@ final class ScreenshotBatchStore: ObservableObject {
                     self.thumbnails[asset.localIdentifier] = image
                 }
             }
+            thumbnailRequestIDs.append(requestID)
         }
     }
 
@@ -172,6 +192,7 @@ final class ScreenshotBatchStore: ObservableObject {
         refreshPending = false
         exclude(Set(assets.map(\.localIdentifier)))
         refreshGeneration += 1
+        cancelThumbnailRequests()
         assets = []
         thumbnails = [:]
     }

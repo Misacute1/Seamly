@@ -191,7 +191,7 @@ struct HomeView: View {
                     } else {
                         Image(systemName: "rectangle.stack.fill")
                             .font(.seam(26))
-                            .foregroundStyle(SeamStyle.blue)
+                            .foregroundStyle(SeamStyle.pink)
                             .frame(width: 34, height: 34)
                     }
 #else
@@ -271,7 +271,16 @@ struct HomeView: View {
                         .foregroundStyle(isSelecting ? Color.white : SeamStyle.ink)
                         .padding(.horizontal, 14)
                         .frame(height: 38)
-                        .background(isSelecting ? SeamStyle.blue : Color.clear, in: Capsule())
+                        .background {
+                            // 粉紫 gradient, not system blue: this
+                            // was the last blue control on the home.
+                            if isSelecting {
+                                Capsule().fill(LinearGradient(
+                                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                             Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                    startPoint: .leading, endPoint: .trailing))
+                            }
+                        }
                         .glassEffect(.clear.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
@@ -344,7 +353,7 @@ struct HomeView: View {
                                         if isSelecting {
                                             Image(systemName: selectedIDs.contains(asset.localIdentifier) ? "checkmark.circle.fill" : "circle")
                                                 .font(.seam(24))
-                                                .foregroundStyle(selectedIDs.contains(asset.localIdentifier) ? SeamStyle.blue : Color.white)
+                                                .foregroundStyle(selectedIDs.contains(asset.localIdentifier) ? SeamStyle.pink : Color.white)
                                                 .background(Circle().fill(Color.black.opacity(0.25)))
                                                 .padding(6)
                                         }
@@ -514,7 +523,7 @@ struct HomeView: View {
                         } label: {
                             Image(systemName: "arrow.counterclockwise")
                                 .font(.seam(14))
-                                .foregroundStyle(SeamStyle.blue)
+                                .foregroundStyle(SeamStyle.pink)
                                 .frame(width: 34, height: 34)
                                 .glassEffect(.clear.interactive(), in: .circle)
                                 .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
@@ -651,6 +660,12 @@ struct HomeView: View {
             return "扩展还没被拉起过：点左边按钮，在系统弹窗里选「拼图录屏」开始录。录过还没这行变化，就是签名把扩展挡住了。当前组：\(RecordingStitch.appGroup)。主包名：\(mainID)。"
         }
         if let info = RecordingStitch.latestSessionInfo() {
+            // A static screen mid-recording leaves the manifest
+            // stale; that read as 待拼接 here (and used to stitch
+            // + delete the live session). Fresh heartbeat = live.
+            if RecordingStitch.isRecordingLive {
+                return "录屏进行中：已录 \(info.frameCount) 帧，滚完停止后回 Seamly 自动拼接。"
+            }
             if info.finished || info.age > 20 {
                 return "有录屏待拼接：\(info.frameCount) 帧，点检查录屏。"
             }
@@ -699,7 +714,7 @@ struct HomeView: View {
             RecordingStitch.discard(session)
             await AutoSeamService.notify(
                 title: "Seamly 录屏拼接失败", body: error.localizedDescription)
-            showError(error)
+            showError(error, retryable: false)
         }
         // Photos picked while the recording stitched queued a
         // pending manual stitch; only the batch/manual paths
@@ -1076,7 +1091,7 @@ struct HomeView: View {
                 // preview change and no explanation.
                 // Generation too: a stale render's error alerted
                 // over a fresh stitch that had already succeeded.
-                if !Task.isCancelled, generation == seamRenderGeneration { showError(error) }
+                if !Task.isCancelled, generation == seamRenderGeneration { showError(error, retryable: false) }
                 return
             }
             guard !Task.isCancelled, generation == seamRenderGeneration else { return }
@@ -1352,7 +1367,13 @@ struct HomeView: View {
         }
     }
 
-    private func showError(_ error: Error) {
+    /// Retry in the alert re-runs the last batch/manual stitch, so
+    /// errors from other paths (recording stitch, seam-adjust
+    /// render) must clear it: they showed a 重试 button that
+    /// re-stitched an unrelated batch instead of retrying what
+    /// actually failed.
+    private func showError(_ error: Error, retryable: Bool = true) {
+        if !retryable { lastAction = nil }
         alertTitle = "拼接遇到问题"
         alertText = error.localizedDescription
     }

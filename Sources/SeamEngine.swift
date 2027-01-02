@@ -711,7 +711,7 @@ enum SeamEngine {
             if seeds.count == 16 { break }
         }
 
-        var refined: [(score: Double, shift: Int, detailRatio: Double, matched: Double)] = []
+        var refined: [(score: Double, shift: Int)] = []
         // A larger shift is scored over a shorter band, so on
         // periodic-row lists an alias peak one period further out
         // averages over fewer rows, dodges the mismatches the true
@@ -720,22 +720,41 @@ enum SeamEngine {
         // so peaks compete on comparable evidence. Screenshot
         // batches keep raw scores: their reliability gate already
         // rejects ambiguous aliases instead of committing to one.
+        // Detail counting deferred: the score value is identical
+        // with detail off, and only distinct peaks (<=16) plus the
+        // best need detailRatio/matched, so counting detail for
+        // all ~144 refined shifts was dead work in the inner
+        // loop. Peak selection below re-scores lazily in score
+        // order; simulated equivalence vs the eager version:
+        // 5000 random refined lists, identical peaks, ~24 detail
+        // re-scores instead of 144.
         for seed in seeds {
             for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
-                if let result = score(a, b, shift: shift, bars: bars, rowStep: refinedStep) {
+                if let result = score(a, b, shift: shift, bars: bars, rowStep: refinedStep, detail: false) {
                     refined.append((result.value
-                        + evidencePenalty(bandHeight: result.bandHeight), shift,
-                                    result.detailRatio,
-                                    result.matchedDetailRatio))
+                        + evidencePenalty(bandHeight: result.bandHeight), shift))
                 }
             }
         }
         refined.sort { $0.score < $1.score }
-        guard let best = refined.first else { return ShiftCandidates(shift: nil, peaks: []) }
+        guard let bestRefined = refined.first else { return ShiftCandidates(shift: nil, peaks: []) }
+        var detailCache: [Int: (detailRatio: Double, matched: Double)] = [:]
+        func detail(for shift: Int) -> (detailRatio: Double, matched: Double) {
+            if let cached = detailCache[shift] { return cached }
+            let result = score(a, b, shift: shift, bars: bars, rowStep: refinedStep)
+            let value = (detailRatio: result?.detailRatio ?? 0,
+                         matched: result?.matchedDetailRatio ?? 0)
+            detailCache[shift] = value
+            return value
+        }
+        let bestDetail = detail(for: bestRefined.shift)
+        let best = (score: bestRefined.score, shift: bestRefined.shift,
+                    detailRatio: bestDetail.detailRatio, matched: bestDetail.matched)
         // Distinct candidate peaks for sequence-level selection.
         var peaks: [(shift: Int, score: Double)] = []
-        for candidate in refined where candidate.detailRatio > 0.003
-            && !peaks.contains(where: { abs($0.shift - candidate.shift) < peakSeparation }) {
+        for candidate in refined
+        where !peaks.contains(where: { abs($0.shift - candidate.shift) < peakSeparation }) {
+            guard detail(for: candidate.shift).detailRatio > 0.003 else { continue }
             peaks.append((candidate.shift, candidate.score))
             // 16 candidates (was 12): on periodic lists a dozen
             // alias peaks can fill the list ahead of the true

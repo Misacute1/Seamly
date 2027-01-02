@@ -10,7 +10,6 @@ extension Font {
 }
 
 enum SeamStyle {
-    static let blue = Color(red: 0.05, green: 0.48, blue: 0.96)
     static let pink = Color(red: 0.93, green: 0.36, blue: 0.62)
     static let ink = Color(white: 0.10)
     // Explicit grays, not semantic .secondary/.tertiary: inside the Gnoix

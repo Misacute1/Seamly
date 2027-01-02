@@ -79,6 +79,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var writeFailures = 0
     private var rawFrameSize = ""
     private var container: URL?
+    /// Timer-driven heartbeat while recording. Frame-save heartbeats
+    /// stop on a static screen (nothing to save), so the manifest
+    /// and heartbeat both went stale mid-recording and the app
+    /// treated the live session as a dead one: it stitched and
+    /// deleted it on foreground return, and every later frame
+    /// wrote into a deleted directory. The timer keeps the
+    /// heartbeat fresh whether or not buffers/frames are flowing.
+    private var heartbeatTimer: DispatchSourceTimer?
 
     override init() {
         super.init()
@@ -115,12 +123,32 @@ final class SampleHandler: RPBroadcastSampleHandler {
         sessionDir = dir
         writeManifest(finished: false)
         writeHeartbeat(stage: "started")
+        startHeartbeatTimer()
+    }
+
+    private func startHeartbeatTimer() {
+        heartbeatTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: writeQueue)
+        timer.schedule(deadline: .now() + Self.heartbeatInterval,
+                       repeating: Self.heartbeatInterval)
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.finished else { return }
+            self.writeHeartbeat(stage: self.pausedAt == nil ? "recording" : "paused")
+        }
+        timer.resume()
+        heartbeatTimer = timer
+    }
+
+    private func stopHeartbeatTimer() {
+        heartbeatTimer?.cancel()
+        heartbeatTimer = nil
     }
 
     private var pausedAt: Date?
 
     override func broadcastPaused() {
         pausedAt = Date()
+        writeHeartbeat(stage: "paused")
     }
 
     override func broadcastResumed() {
@@ -137,6 +165,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 Date().timeIntervalSince(pausedAt))
             self.pausedAt = nil
         }
+        writeHeartbeat(stage: "recording")
     }
 
     private func markManifestFinished() {
@@ -147,6 +176,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         finished = true
+        stopHeartbeatTimer()
         markManifestFinished()
         // Flush queued encodes before marking finished, or the main app
         // can read finished=true while the last frames are still in
@@ -170,6 +200,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // deleted it while recording was still running. Finish
             // cleanly so the app stitches the full batch.
             finished = true
+            stopHeartbeatTimer()
             markManifestFinished()
             writeQueue.sync {}
             writeManifest(finished: true)
@@ -192,6 +223,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastCheckedAt = now
         if now.timeIntervalSince(startedAt) > Self.maxDuration {
             finished = true
+            stopHeartbeatTimer()
             markManifestFinished()
             writeQueue.sync {}
             writeManifest(finished: true)
@@ -201,7 +233,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        pendingLock.lock()
         rawFrameSize = "\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer))"
+        pendingLock.unlock()
 
         autoreleasepool {
             let raw = CIImage(cvPixelBuffer: pixelBuffer)
@@ -255,7 +289,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 .cropped(to: scaled.extent)
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
 
+            pendingLock.lock()
             frameCount += 1
+            pendingLock.unlock()
             // Keep the last good signature if this render failed
             // (empty): clearing it disabled the static check and
             // every following buffer saved a duplicate frame.
@@ -277,6 +313,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     self.pendingLock.unlock()
                 }
                 var ok = false
+                // Recreate the session directory before writing: if
+                // it was removed under a still-running recording,
+                // every later frame failed to write and the rest
+                // of the recording was silently lost.
+                try? FileManager.default.createDirectory(
+                    at: dir, withIntermediateDirectories: true)
                 if let dest = CGImageDestinationCreateWithURL(
                     url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(dest, cgImage, [
@@ -325,16 +367,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// root so it survives session cleanup.
     private func writeHeartbeat(stage: String, frames: Int? = nil) {
         guard let container else { return }
-        // writeFailures is incremented on writeQueue under the lock;
-        // reading it unlocked here raced that increment.
+        // Snapshot under the lock: writeFailures is incremented on
+        // writeQueue, frameCount/rawFrameSize change on the sample
+        // queue, and the heartbeat timer now also calls this from
+        // writeQueue — unlocked reads raced all of them.
         pendingLock.lock()
         let failures = writeFailures
+        let count = frameCount
+        let rawSize = rawFrameSize
         pendingLock.unlock()
         let info: [String: Any] = [
             "stage": stage,
-            "frames": frames ?? frameCount,
+            "frames": frames ?? count,
             "writeFailures": failures,
-            "rawFrameSize": rawFrameSize,
+            "rawFrameSize": rawSize,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
             "appGroup": SeamlyAppGroup.identifier,

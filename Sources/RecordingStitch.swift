@@ -95,12 +95,30 @@ enum RecordingStitch {
         }.sorted { $0.modified > $1.modified }
     }
 
-    /// Newest recording ready to stitch. Accepts finished sessions, and
+    /// A recording is still running: the extension heartbeats every
+    /// few seconds (timer-driven, even on a static screen), so a
+    /// fresh non-finished heartbeat next to an unfinished session
+    /// means live, not dead. Manifest age alone cannot tell: a
+    /// static screen saves no frames, the manifest goes stale
+    /// mid-recording, and foregrounding Seamly then stitched and
+    /// deleted the live session — every later frame wrote into a
+    /// deleted directory and the rest of the recording was lost.
+    static var isRecordingLive: Bool {
+        guard let beat = heartbeat(), beat.age <= 15,
+              beat.stage != "finished" else { return false }
+        return sessions().contains { !$0.finished }
+    }
+
+    /// Oldest recording ready to stitch. Accepts finished sessions, and
     /// also unfinished ones whose manifest has been stale for 20+ seconds
     /// (extension killed/stopped without broadcastFinished ever landing);
     /// requiring finished==true alone meant those recordings silently
-    /// never came back.
+    /// never came back. Oldest first: two recordings made without
+    /// opening the app stitch in chronological order (the caller
+    /// chains to the next pending session), instead of the newest
+    /// stitching first and the older one overwriting its result.
     static func pendingSession() -> PendingSession? {
+        if isRecordingLive { return nil }
         let all = sessions()
         // Newest session still fresh/unfinished: it is the recording
         // the user just stopped (finished flag may land a beat
@@ -111,7 +129,7 @@ enum RecordingStitch {
            Date().timeIntervalSince(newest.modified) <= 20 {
             return nil
         }
-        for session in all {
+        for session in all.reversed() {
             let stale = Date().timeIntervalSince(session.modified) > 20
             guard session.finished || stale else { continue }
             if session.frames.count >= 2 {
