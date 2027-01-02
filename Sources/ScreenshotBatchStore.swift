@@ -90,7 +90,13 @@ final class ScreenshotBatchStore: ObservableObject {
                                         PHAssetMediaType.image.rawValue,
                                         Date().addingTimeInterval(-7 * 24 * 60 * 60) as NSDate)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = 120
+        // Excluded (erased) shots are filtered after the fetch, so
+        // they consume the fetch limit: erasing six 20-shot batches
+        // filled a 120 limit with excluded shots and 最近一批 came
+        // back empty even though un-erased shots from the last 7
+        // days sat just past the limit. 600 leaves room for ~29
+        // erased batches; enumerating 600 assets is cheap.
+        options.fetchLimit = 600
         let fetched = PHAsset.fetchAssets(with: options)
         var newestFirst: [PHAsset] = []
         let excluded = excludedIDs

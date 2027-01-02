@@ -235,7 +235,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         SeamSectionTitle(title: "最近一批")
-                        if batch.assets.count >= 2 {
+                        if !batch.assets.isEmpty {
                             Text("\(batch.assets.count) 张")
                                 .font(.seam(12))
                                 .foregroundStyle(LinearGradient(
@@ -253,6 +253,8 @@ struct HomeView: View {
                     }
                     if batch.assets.count >= 2 {
                         Text(batch.dateRange).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                    } else if batch.assets.count == 1 {
+                        Text("只剩一张，再截一张就能合成").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     } else {
                         Text("自动从相册识别").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
@@ -289,7 +291,11 @@ struct HomeView: View {
                 }
             }
 
-            if batch.assets.count >= 2 {
+            // Show the strip at one shot too: erasing down to a
+            // single screenshot hid it entirely (empty-state card
+            // instead), so it could not be previewed, selected or
+            // erased except by clearing everything.
+            if !batch.assets.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(Array(batch.assets.enumerated()), id: \.element.localIdentifier) { index, asset in
@@ -368,11 +374,33 @@ struct HomeView: View {
                     .padding(.vertical, 2)
                 }
                 .scrollIndicators(.hidden)
-                Button { Task { await stitchRecentBatch() } } label: {
-                    GlassActionLabel(title: isWorking ? "正在合成长图" : "合成这批截图", icon: "bolt.fill", loading: isWorking)
+                if batch.assets.count >= 2 {
+                    Button { Task { await stitchRecentBatch() } } label: {
+                        GlassActionLabel(title: isWorking ? "正在合成长图" : "合成这批截图", icon: "bolt.fill", loading: isWorking)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isWorking)
+                } else {
+                    // One shot left: no stitch button (it would
+                    // only error), a hint capsule instead.
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(LinearGradient(
+                                colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                         Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                startPoint: .leading, endPoint: .trailing))
+                        Text("再连续截一张，就能合成长图")
+                            .font(.seam(13)).foregroundStyle(SeamStyle.secondaryInk)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .glassEffect(.clear, in: .capsule)
+                    .overlay(Capsule().strokeBorder(
+                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                       startPoint: .leading, endPoint: .trailing),
+                        lineWidth: 1))
                 }
-                .buttonStyle(.plain)
-                .disabled(isWorking)
             } else if batch.authorization == .denied || batch.authorization == .restricted {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("需要相册权限", systemImage: "photo.badge.exclamationmark")
@@ -911,7 +939,10 @@ struct HomeView: View {
                         }
                         .accessibilityLabel("接缝位移减少")
                         Slider(value: seamBinding(index), in: seamRange(index), step: 1)
-                            .tint(SeamStyle.blue)
+                            // 粉紫, not system blue: the seam panel
+                            // was the last blue control on a pink/
+                            // lavender glass home.
+                            .tint(SeamStyle.pink)
                             .scaleEffect(x: 1, y: 1.6)
                             .frame(height: 52)
                         Button { adjustSeam(index, by: 10) } label: {
@@ -919,7 +950,10 @@ struct HomeView: View {
                         }
                         .accessibilityLabel("接缝位移增加")
                     }
-                    .foregroundStyle(SeamStyle.blue)
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .leading, endPoint: .trailing))
                     .buttonStyle(.plain)
                 }
             }

@@ -69,6 +69,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var frameCount = 0
     private var lastSignature: [UInt8] = []
     private var finished = false
+    /// Guarded by pendingLock. A frame encode enqueued just before
+    /// broadcastFinished could run its manifest write after the
+    /// finished=true manifest landed (writeQueue.sync only drains
+    /// work enqueued before it), flipping the session back to
+    /// unfinished: the app then waited out the 20s stale window
+    /// instead of stitching on foreground return.
+    private var manifestFinished = false
     private var writeFailures = 0
     private var rawFrameSize = ""
     private var container: URL?
@@ -90,6 +97,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         frameCount = 0
         lastSignature = []
         finished = false
+        pendingLock.lock()
+        manifestFinished = false
+        pendingLock.unlock()
         pausedAt = nil
         container = SeamlyAppGroup.container
         guard let container else {
@@ -129,8 +139,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
     }
 
+    private func markManifestFinished() {
+        pendingLock.lock()
+        manifestFinished = true
+        pendingLock.unlock()
+    }
+
     override func broadcastFinished() {
         finished = true
+        markManifestFinished()
         // Flush queued encodes before marking finished, or the main app
         // can read finished=true while the last frames are still in
         // flight and stitch a short batch.
@@ -153,6 +170,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // deleted it while recording was still running. Finish
             // cleanly so the app stitches the full batch.
             finished = true
+            markManifestFinished()
             writeQueue.sync {}
             writeManifest(finished: true)
             finishBroadcastWithError(NSError(
@@ -174,6 +192,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastCheckedAt = now
         if now.timeIntervalSince(startedAt) > Self.maxDuration {
             finished = true
+            markManifestFinished()
             writeQueue.sync {}
             writeManifest(finished: true)
             finishBroadcastWithError(NSError(
@@ -272,9 +291,17 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     self.writeHeartbeat(stage: "frame-write-failed", frames: index)
                     return
                 }
-                self.writeManifest(finished: false, frames: index)
-                if heartbeatDue {
-                    self.writeHeartbeat(stage: "recording", frames: index)
+                // A late encode must not flip a finished session
+                // back to unfinished (or overwrite the finished
+                // heartbeat with a recording one).
+                self.pendingLock.lock()
+                let alreadyFinished = self.manifestFinished
+                self.pendingLock.unlock()
+                if !alreadyFinished {
+                    self.writeManifest(finished: false, frames: index)
+                    if heartbeatDue {
+                        self.writeHeartbeat(stage: "recording", frames: index)
+                    }
                 }
             }
         }

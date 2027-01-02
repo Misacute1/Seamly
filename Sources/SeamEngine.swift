@@ -665,7 +665,19 @@ enum SeamEngine {
         let minShift = bestEffort ? 0 : 1
         guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
 
-        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2, detail: false)?.value
+        // Sampling steps scale past phone heights: two manually
+        // picked long images (e.g. 1320x20000) made the coarse pass
+        // score ~9500 shifts over ~2400 sampled rows each (~1.3B
+        // samples, a multi-minute hang) and refinement another
+        // ~150M. Phone heights (<=3200) keep the exact old steps,
+        // so screenshot/recording matching is unchanged; tall
+        // images sample sparser (synthetic 20000-tall periodic
+        // list: true peak still wins at rowStep 14/28, ops drop
+        // ~14x).
+        let sameStep = height <= 3200 ? 2 : max(2, height / 700)
+        let coarseStep = height <= 3200 ? 4 : max(4, height / 350)
+        let refinedStep = height <= 3200 ? 1 : max(1, height / 1400)
+        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: sameStep, detail: false)?.value
         if let sameScore, sameScore < 0.8, !bestEffort {
             return ShiftCandidates(shift: 0, peaks: [(0, sameScore)])
         }
@@ -685,7 +697,7 @@ enum SeamEngine {
         var coarse: [(score: Double, shift: Int)] = []
         coarse.reserveCapacity((maxShift - minShift) / 2 + 1)
         for shift in stride(from: minShift, through: maxShift, by: 2) {
-            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4, columnStep: 2, detail: false) {
+            if let result = score(a, b, shift: shift, bars: bars, rowStep: coarseStep, columnStep: 2, detail: false) {
                 coarse.append((result.value
                     + evidencePenalty(bandHeight: result.bandHeight), shift))
             }
@@ -710,7 +722,7 @@ enum SeamEngine {
         // rejects ambiguous aliases instead of committing to one.
         for seed in seeds {
             for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
-                if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
+                if let result = score(a, b, shift: shift, bars: bars, rowStep: refinedStep) {
                     refined.append((result.value
                         + evidencePenalty(bandHeight: result.bandHeight), shift,
                                     result.detailRatio,
