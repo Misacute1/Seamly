@@ -179,7 +179,14 @@ private struct HistoryThumbnail: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Color.gray.opacity(0.15)
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.98, green: 0.88, blue: 0.93),
+                                            Color(red: 0.90, green: 0.88, blue: 0.99)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: "photo")
+                        .font(.system(size: 16))
+                        .foregroundStyle(SeamStyle.pink.opacity(0.55))
+                }
             }
         }
         .task(id: url) {
@@ -211,6 +218,10 @@ private struct HistoryDetailView: View {
     let onStatus: (String) -> Void
     @State private var confirmDelete = false
     @State private var chromeVisible = true
+    // Save feedback must alert from inside the cover: the parent
+    // list's alert is underneath this fullScreenCover and only
+    // appeared after dismissing, so 保存 looked like it did nothing.
+    @State private var statusText: String?
     // Decoded once: UIImage(contentsOfFile:) in body re-decoded the
     // whole long image on every chrome toggle / re-render.
     @State private var image: UIImage?
@@ -256,6 +267,9 @@ private struct HistoryDetailView: View {
             guard !Task.isCancelled else { return }
             image = decoded
         }
+        .alert("提示", isPresented: Binding(get: { statusText != nil }, set: { if !$0 { statusText = nil } })) {
+            Button("好", role: .cancel) { statusText = nil }
+        } message: { Text(statusText ?? "") }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: onDelete)
             Button("取消", role: .cancel) {}
@@ -265,16 +279,16 @@ private struct HistoryDetailView: View {
     private func save() async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            onStatus("没有照片图库的添加权限，请在系统设置中允许保存。")
+            statusText = "没有照片图库的添加权限，请在系统设置中允许保存。"
             return
         }
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: record.url)
             }
-            onStatus("长图已保存到系统照片图库。")
+            statusText = "长图已保存到系统照片图库。"
         } catch {
-            onStatus("保存失败：\(error.localizedDescription)")
+            statusText = "保存失败：\(error.localizedDescription)"
         }
     }
 }

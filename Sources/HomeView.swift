@@ -26,6 +26,7 @@ struct HomeView: View {
     @State private var seamShifts: [Double] = []
     @State private var seamOriginalShifts: [Double] = []
     @State private var seamAdjustTask: Task<Void, Never>?
+    @State private var seamRenderGeneration = 0
     @State private var lastAction: LastAction?
     @State private var manualSignature = ""
     @State private var isSelecting = false
@@ -68,7 +69,7 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 56)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 92)
                 }
                 .scrollIndicators(.hidden)
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -168,6 +169,12 @@ struct HomeView: View {
                         .frame(width: 34, height: 34)
 #endif
                     Text("Seamly").font(.seam(26))
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(LinearGradient(
+                            colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                     Color(red: 0.62, green: 0.50, blue: 0.98)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
                 }
                 .foregroundStyle(SeamStyle.ink)
                 Spacer()
@@ -876,6 +883,11 @@ struct HomeView: View {
 
     private func scheduleSeamRender() {
         seamAdjustTask?.cancel()
+        // A render started for the previous result must not land
+        // after a fresh stitch and overwrite it (cancel alone is
+        // not enough once the detached render is already running).
+        seamRenderGeneration += 1
+        let generation = seamRenderGeneration
         let images = sourceImages
         let shifts = seamShifts.map { Int($0.rounded()) }
         let format = outputType
@@ -893,7 +905,7 @@ struct HomeView: View {
                 if !Task.isCancelled { showError(error) }
                 return
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == seamRenderGeneration else { return }
             let uiImage = UIImage(cgImage: rendered.image)
             guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else { return }
             // Overwrite the current result file: saving a fresh UUID
@@ -932,7 +944,9 @@ struct HomeView: View {
             .padding(.horizontal, 28).padding(.vertical, 24)
             .seamCard(radius: 24)
         }
-        .allowsHitTesting(false)
+        // Block touches while working: hit-testing off let taps
+        // fall through to buttons/history under the overlay.
+        .contentShape(Rectangle())
     }
 
     /// Open-auto-stitch: for launchers that can only open the app
@@ -1083,6 +1097,8 @@ struct HomeView: View {
         // stacked whole would repeat every screen and blow the
         // output limit, so recording always aligns.
         let align = recording || alignAutomatically
+        seamRenderGeneration += 1
+        seamAdjustTask?.cancel()
         let seamed = try await Task.detached(priority: .userInitiated) {
             try SeamEngine.combine(images, align: align, keepFirstIfBroken: keepFirstIfBroken, recording: recording)
         }.value
@@ -1169,6 +1185,11 @@ private struct DashboardTile: View {
                     startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 38, height: 38)
                 .glassEffect(.clear, in: .circle)
+                .overlay(Circle().strokeBorder(
+                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1))
             VStack(alignment: .center, spacing: 3) {
                 Text(title).font(.seam(16)).foregroundStyle(SeamStyle.ink)
                     .multilineTextAlignment(.center)

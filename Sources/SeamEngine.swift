@@ -329,17 +329,22 @@ enum SeamEngine {
     private static func estimateCandidates(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> ShiftCandidates {
         let height = a.height
         let bars = fixedBars(a, b)
-        let first = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort)
-        if first.shift != nil {
-            // Recording DP is only as good as its candidate peaks. A
-            // weak first pass (best score > 6) may be missing the true
-            // peak that a different chrome exclusion would find, so
-            // merge peaks from the variants below instead of
-            // committing to this pass alone. Confident passes skip
-            // the extra scoring.
-            let weak = (first.peaks.map(\.score).min() ?? .infinity) > 6
-            guard bestEffort, weak else { return first }
-            var merged = first.peaks
+        // Recording DP is only as good as its candidate peaks. A weak
+        // pass (best score > 6) may be missing the true peak that a
+        // different chrome exclusion would find, so merge peaks from
+        // the variants instead of committing to one pass alone —
+        // including when a retry below is the pass that succeeded
+        // (previously that path returned its peaks unmerged).
+        // Scores from a variant that excludes more chrome are not
+        // directly comparable: excluding rows can only lower the
+        // score, so charge a penalty for the extra excluded
+        // fraction before merging, or expanded-bars alias peaks
+        // systematically beat true peaks in the DP.
+        func mergedWeak(_ base: ShiftCandidates,
+                        baseBars: (top: Int, bottom: Int)) -> ShiftCandidates {
+            let weak = (base.peaks.map(\.score).min() ?? .infinity) > 6
+            guard bestEffort, weak else { return base }
+            var merged = base.peaks
             let variants: [(top: Int, bottom: Int)] = [
                 (max(bars.top, Int(Double(height) * 0.16)),
                  max(bars.bottom, Int(Double(height) * 0.125))),
@@ -347,21 +352,26 @@ enum SeamEngine {
                 (0, 0),
             ]
             for variant in variants
-            where variant.top != bars.top || variant.bottom != bars.bottom {
+            where variant.top != baseBars.top || variant.bottom != baseBars.bottom {
                 let extra = attemptShift(a, b, bars: variant,
                                          relaxed: true, bestEffort: true)
+                let penalty = max(0, Double((variant.top + variant.bottom)
+                    - (baseBars.top + baseBars.bottom)) / Double(height)) * 6
                 for peak in extra.peaks {
-                    if let i = merged.firstIndex(where: { abs($0.shift - peak.shift) < max(18, height / 110) }) {
-                        if peak.score < merged[i].score { merged[i] = peak }
+                    let adjusted = (shift: peak.shift, score: peak.score + penalty)
+                    if let i = merged.firstIndex(where: { abs($0.shift - adjusted.shift) < max(18, height / 110) }) {
+                        if adjusted.score < merged[i].score { merged[i] = adjusted }
                     } else {
-                        merged.append(peak)
+                        merged.append(adjusted)
                     }
                 }
             }
             merged.sort { $0.score < $1.score }
-            return ShiftCandidates(shift: first.shift,
+            return ShiftCandidates(shift: base.shift,
                                    peaks: Array(merged.prefix(12)))
         }
+        let first = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort)
+        if first.shift != nil { return mergedWeak(first, baseBars: bars) }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
         // the header look like content, so blurred overlay rows pollute the
@@ -373,7 +383,7 @@ enum SeamEngine {
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
         if expanded.top != bars.top || expanded.bottom != bars.bottom {
             let retry = attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return retry }
+            if retry.shift != nil { return mergedWeak(retry, baseBars: expanded) }
         }
         // Opposite failure: the bottom bar is over-detected (white list
         // rows above the tab bar look identical), which shrinks the
@@ -385,7 +395,7 @@ enum SeamEngine {
                       bottom: min(bars.bottom, Int(Double(height) * 0.09)))
         if shrunk.bottom != bars.bottom {
             let retry = attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return retry }
+            if retry.shift != nil { return mergedWeak(retry, baseBars: shrunk) }
         }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as
@@ -396,8 +406,9 @@ enum SeamEngine {
         // the reused step does. Screenshot batches keep the strict
         // bar so unrelated shots still break into segments.
         if bestEffort {
-            return attemptShift(a, b, bars: (top: 0, bottom: 0),
-                                relaxed: true, bestEffort: true)
+            let last = attemptShift(a, b, bars: (top: 0, bottom: 0),
+                                    relaxed: true, bestEffort: true)
+            return mergedWeak(last, baseBars: (top: 0, bottom: 0))
         }
         return ShiftCandidates(shift: nil, peaks: first.peaks)
     }
@@ -411,11 +422,14 @@ enum SeamEngine {
         // The visible content overlap must leave a usable band between the
         // fixed header of the second shot and the fixed footer of the first.
         let maxShift = height - bars.top - bars.bottom - minBand
-        let minShift = bestEffort ? 0 : max(24, height / 80)
+        // Small screenshot scrolls (a few text lines) are real
+        // shifts; the old floor (35px on a 2868-tall shot) made
+        // them unmatchable and broke the batch into segments.
+        let minShift = bestEffort ? 0 : max(12, height / 160)
         guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
 
         let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2)?.value
-        if let sameScore, sameScore < (bestEffort ? 2.5 : 0.8), !bestEffort {
+        if let sameScore, sameScore < 0.8, !bestEffort {
             return ShiftCandidates(shift: 0, peaks: [(0, sameScore)])
         }
 
@@ -459,7 +473,12 @@ enum SeamEngine {
             peaks.append((best.shift, best.score))
             peaks.sort { $0.score < $1.score }
         }
-        if bestEffort, let sameScore, sameScore < 2.5,
+        // Static means really static: loadFrames already drops
+        // near-duplicates at a 1.2 mean-diff bar, and a slow
+        // 30px scroll on a white list scores same-y around
+        // 1.5-2.5. The old 2.5 bar called that static, returned
+        // shift 0, and silently ate the scroll step every pair.
+        if bestEffort, let sameScore, sameScore < 1.2,
            !peaks.contains(where: { $0.shift == 0 }) {
             peaks.append((0, sameScore))
             peaks.sort { $0.score < $1.score }
@@ -483,7 +502,7 @@ enum SeamEngine {
         // make the margin small. Rejecting it breaks the chain and the
         // segment logic used to drop the top of the page. A wrong-by-
         // one-row peak costs one row; a break costs whole screens.
-        if bestEffort, let sameScore, sameScore < 2.5 {
+        if bestEffort, let sameScore, sameScore < 1.2 {
             // Static tail frame: greedy callers must get 0, not an
             // alias row peak (that repeats a chunk at the tail).
             // Peaks still carry the alternatives for sequence DP.
@@ -665,7 +684,11 @@ enum SeamEngine {
     }
 
     private static func signature(_ image: CGImage) -> Signature? {
-        let sampleWidth = min(96, image.width)
+        // 112 samples across (was 96): avatar/icon columns survive
+        // the horizontal squeeze better, which is what separates
+        // repeated list rows. Cost is linear in width and the
+        // coarse pass already strides rows.
+        let sampleWidth = min(112, image.width)
         let sampleHeight = image.height
         var rgba = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 4)
         let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
@@ -692,13 +715,23 @@ enum SeamEngine {
             rgb[p * 3 + 1] = rgba[p * 4 + 1]
             rgb[p * 3 + 2] = rgba[p * 4 + 2]
         }
+        // Colour-aware edges: max per-channel gradient, not gray.
+        // A red avatar next to a green one has identical mean-gray
+        // (both 85), so the gray edge map saw no boundary at all
+        // and those rows carried no detail weight in scoring —
+        // exactly the hue-only rows RGB tone was added for.
         var edges = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
         for y in 1..<sampleHeight {
             let row = y * sampleWidth
             for x in 1..<sampleWidth {
                 let p = row + x
-                let dx = abs(Int(gray[p]) - Int(gray[p - 1]))
-                let dy = abs(Int(gray[p]) - Int(gray[p - sampleWidth]))
+                var dx = 0
+                var dy = 0
+                for c in 0..<3 {
+                    dx = max(dx, abs(Int(rgb[p * 3 + c]) - Int(rgb[(p - 1) * 3 + c])))
+                    dy = max(dy, abs(Int(rgb[p * 3 + c])
+                        - Int(rgb[(p - sampleWidth) * 3 + c])))
+                }
                 edges[p] = UInt8(min(255, dx + dy))
             }
         }
