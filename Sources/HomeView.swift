@@ -221,7 +221,7 @@ struct HomeView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text("最近一批").font(.seam(20))
+                        SeamSectionTitle(title: "最近一批")
                         if batch.assets.count >= 2 {
                             Text("\(batch.assets.count) 张")
                                 .font(.seam(12))
@@ -429,7 +429,7 @@ struct HomeView: View {
 
     private var toolsPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("更多工具").font(.seam(20))
+            SeamSectionTitle(title: "更多工具")
             HStack(alignment: .top, spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
                     PhotosPicker(selection: $manualSelection, maxSelectionCount: 20,
@@ -516,7 +516,7 @@ struct HomeView: View {
 #if !SEAMLY_PLUGIN
     private var recordingPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("录屏拼长图").font(.seam(20))
+            SeamSectionTitle(title: "录屏拼长图")
             HStack(alignment: .center, spacing: 14) {
                 BroadcastPickerButton()
                     .frame(width: 52, height: 52)

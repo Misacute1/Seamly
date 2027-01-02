@@ -625,7 +625,20 @@ enum SeamEngine {
         // only sub-4.5 peaks leaves those untouched). Rejecting
         // the alias also lets the bar-variant retries run, which
         // found the true peak in the large-step case.
-        let detailAligned = best.score >= 4.5 || best.matched >= 0.88
+        // The gate now extends to sub-9 peaks (build84 synthetic
+        // regression, 2868-tall periodic list): beyond-reach alias
+        // scored 5.11 with matched 0.40 and unrelated shots 3.64 /
+        // 0.46, while a true peak with a 150px changed block scored
+        // 5.20 with matched 0.98 — the changed block's interior has
+        // no edges, so detail alignment stays near-perfect. An
+        // alias in the 4.5-9 band with a big margin previously
+        // passed the first reliability clause ungated. Peaks at 9+
+        // stay ungated: JPEG true peaks (9.1 measured) and large
+        // changed regions (300px block: 10.8 / matched 0.81) live
+        // there and are guarded by the separation clause instead.
+        let detailAligned = best.score >= 9.0
+            || (best.score >= 4.5 ? best.matched >= 0.85
+                                  : best.matched >= 0.88)
         let reliable = detailAligned
             && ((best.score < 9.0 && best.detailRatio > 0.012
                         && (margin > 2.2 || second > best.score * 1.35 + 0.8))

@@ -90,6 +90,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         frameCount = 0
         lastSignature = []
         finished = false
+        pausedAt = nil
         container = SeamlyAppGroup.container
         guard let container else {
             finishBroadcastWithError(NSError(
@@ -106,13 +107,26 @@ final class SampleHandler: RPBroadcastSampleHandler {
         writeHeartbeat(stage: "started")
     }
 
-    override func broadcastPaused() {}
+    private var pausedAt: Date?
+
+    override func broadcastPaused() {
+        pausedAt = Date()
+    }
 
     override func broadcastResumed() {
         // Do not let the pause gap look like one giant scroll jump with a
         // stale comparison frame; the next frame is always saved.
         lastSignature = []
         lastCheckedAt = .distantPast
+        // Paused time is not recording time: it counted toward the
+        // 5-minute cap (and the early dense-check window), so a
+        // long pause made the next frame finish the broadcast with
+        // the duration error even though little was recorded.
+        if let pausedAt {
+            startedAt = startedAt.addingTimeInterval(
+                Date().timeIntervalSince(pausedAt))
+            self.pausedAt = nil
+        }
     }
 
     override func broadcastFinished() {

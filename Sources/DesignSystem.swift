@@ -109,6 +109,26 @@ extension View {
     }
 }
 
+/// Section heading with a small 粉紫 gradient bar, so the home
+/// sections （最近一批 / 更多工具 / 录屏拼长图） share one accent
+/// instead of plain black text at three sizes.
+struct SeamSectionTitle: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Capsule()
+                .fill(LinearGradient(
+                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                             Color(red: 0.62, green: 0.50, blue: 0.98)],
+                    startPoint: .top, endPoint: .bottom))
+                .frame(width: 4, height: 18)
+            Text(title).font(.seam(20)).foregroundStyle(SeamStyle.ink)
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Scroll-direction chrome visibility: browsing down (offset growing)
 /// collapses the floating chrome, scrolling back up shows it again.
 /// Near the top it is always visible. A small accumulated threshold
