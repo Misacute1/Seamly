@@ -147,7 +147,18 @@ enum RecordingStitch {
         }
         var sizeCounts: [String: Int] = [:]
         for image in decoded { sizeCounts["\(image.width)x\(image.height)", default: 0] += 1 }
-        let dominant = sizeCounts.max(by: { $0.value < $1.value })?.key
+        // Tie-break toward portrait, then larger area: dictionary
+        // order is arbitrary, and a 50/50 portrait/landscape split
+        // could pick landscape and discard every real frame.
+        let dominant = sizeCounts.max(by: { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value < rhs.value }
+            func rank(_ key: String) -> (Int, Int) {
+                let parts = key.split(separator: "x").compactMap { Int($0) }
+                guard parts.count == 2 else { return (0, 0) }
+                return (parts[1] > parts[0] ? 1 : 0, parts[0] * parts[1])
+            }
+            return rank(lhs.key) < rank(rhs.key)
+        })?.key
         var images: [CGImage] = []
         var lastSignature: [UInt8] = []
         for image in decoded {

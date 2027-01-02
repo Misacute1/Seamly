@@ -622,7 +622,11 @@ enum SeamEngine {
                 bad = 0
             } else {
                 bad += 1
-                if bad > badLimit && top > height * 3 / 100 { break }
+                // A bar must start at the edge: without this break a
+                // lone identical blank band deep in the content (both
+                // shots white there) was accepted as the top bar and
+                // excluded ~640 content rows from matching.
+                if bad > badLimit { break }
             }
         }
         var bottom = 0
@@ -635,7 +639,7 @@ enum SeamEngine {
                 bad = 0
             } else {
                 bad += 1
-                if bad > badLimit && bottom > height * 2 / 100 { break }
+                if bad > badLimit { break }
             }
         }
         // Margin only extends a detected bar. Adding it when no bar

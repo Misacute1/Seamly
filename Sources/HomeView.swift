@@ -637,7 +637,7 @@ struct HomeView: View {
                             .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
-                .tint(SeamStyle.blue)
+                .tint(SeamStyle.pink)
                 .listRowBackground(Color.white.opacity(0.28))
                 Toggle(isOn: $autoStitchOnOpen) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -646,7 +646,7 @@ struct HomeView: View {
                             .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
                 }
-                .tint(SeamStyle.blue)
+                .tint(SeamStyle.pink)
                 .listRowBackground(Color.white.opacity(0.28))
                 Picker("导出格式", selection: $outputType) {
                     Text("PNG").tag("PNG")
@@ -677,7 +677,7 @@ struct HomeView: View {
                                 .monospacedDigit()
                         }
                         Slider(value: $customBackgroundBlur, in: 0...40, step: 1)
-                            .tint(SeamStyle.blue)
+                            .tint(SeamStyle.pink)
                         Text("选一张图当背景，磨砂后从液态玻璃卡片里透出来。0 是原图，越大越糊。")
                             .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     }
@@ -1089,10 +1089,13 @@ struct HomeView: View {
         stage = "保存长图…"
         progress = 0.9
         let uiImage = UIImage(cgImage: seamed.image)
-        guard let data = outputType == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else {
+        // Normalize like AutoSeamService: a stray stored value must
+        // not save PNG bytes under a non-png extension.
+        let format = outputType == "JPG" ? "JPG" : "PNG"
+        guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else {
             throw SeamInputError.renderFailed
         }
-        let url = try SeamHistory.save(data, fileExtension: outputType.lowercased())
+        let url = try SeamHistory.save(data, fileExtension: format.lowercased())
         sourceImages = Array(images[seamed.usedRange])
         seamShifts = seamed.shifts.map(Double.init)
         seamOriginalShifts = seamShifts

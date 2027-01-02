@@ -53,6 +53,10 @@ struct HistoryView: View {
                                     HStack(spacing: 14) {
                                         HistoryThumbnail(url: record.url)
                                         .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .overlay(RoundedRectangle(cornerRadius: 12)
+                                            .strokeBorder(LinearGradient(
+                                                colors: [SeamStyle.pink.opacity(0.45), .white.opacity(0.5)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(record.date.formatted(date: .abbreviated, time: .shortened))
                                                 .font(.seam(15)).foregroundStyle(SeamStyle.ink)
@@ -243,9 +247,14 @@ private struct HistoryDetailView: View {
             }
         }
         .task(id: record.url) {
-            image = await Task.detached(priority: .userInitiated) {
+            image = nil
+            let decoded = await Task.detached(priority: .userInitiated) {
                 UIImage(contentsOfFile: record.url.path)
             }.value
+            // Same stale-assign guard as the thumbnail: a record
+            // switch mid-decode must not flash the previous image.
+            guard !Task.isCancelled else { return }
+            image = decoded
         }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: onDelete)
