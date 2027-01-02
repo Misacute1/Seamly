@@ -90,7 +90,13 @@ final class ScreenshotBatchStore: ObservableObject {
             if !excluded.contains(asset.localIdentifier) { newestFirst.append(asset) }
         }
         guard generation == refreshGeneration else { return }
+        // Re-read exclusions at assign time: erasing a shot while
+        // this refresh was fetching excluded it, but the fetch
+        // snapshot predates the erase and assigning it verbatim
+        // resurrected the erased screenshot on screen.
+        let excludedNow = excludedIDs
         assets = Self.newestBatch(from: newestFirst)
+            .filter { !excludedNow.contains($0.localIdentifier) }
         thumbnails = [:]
         loadThumbnails(generation: generation)
     }
@@ -99,9 +105,17 @@ final class ScreenshotBatchStore: ObservableObject {
         for start in assets.indices {
             var group = [assets[start]]
             var index = start + 1
+            // Gap is between consecutive screenshots, not between
+            // same-size ones: measuring from group.last made a
+            // skipped cropped shot stretch the gap past 60s and
+            // split the burst (simulated: shots at 0/-50(crop)/
+            // -100/-150 grouped as the oldest two, losing the top
+            // shot; consecutive-gap grouping keeps all three).
+            var previousDate = assets[start].creationDate
             while index < assets.count && group.count < 20 {
-                guard let previous = group.last?.creationDate, let current = assets[index].creationDate,
+                guard let previous = previousDate, let current = assets[index].creationDate,
                       previous.timeIntervalSince(current) <= 60 else { break }
+                previousDate = current
                 // A different-size shot interleaved in the burst (a
                 // cropped screenshot, a landscape grab) used to break
                 // the group here, silently dropping every same-size

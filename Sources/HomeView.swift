@@ -502,15 +502,21 @@ struct HomeView: View {
                     withAnimation(.easeInOut(duration: 0.25)) { showSeamDetail.toggle() }
                 } label: {
                     DashboardTile(icon: "rectangle.split.2x1", title: "接缝调整",
-                                  subtitle: seamShifts.isEmpty ? "拼接后可调" : "位移 \(seamDetail)")
+                                  subtitle: seamShifts.isEmpty ? "拼接后可调" : "位移 \(seamDetail)",
+                                  expanded: showSeamDetail)
                 }
                 .buttonStyle(.plain)
             }
             HStack(alignment: .top, spacing: 12) {
                 Button {
+                    // Copied labels must not stick forever: reopening
+                    // the panel still said 已复制 from last time.
+                    copiedSealURL = false
+                    copiedShortcutURL = false
                     withAnimation(.easeInOut(duration: 0.25)) { showShortcutHelp.toggle() }
                 } label: {
-                    DashboardTile(icon: "bolt.circle", title: "快捷指令", subtitle: "一键自动拼接")
+                    DashboardTile(icon: "bolt.circle", title: "快捷指令", subtitle: "一键自动拼接",
+                                  expanded: showShortcutHelp)
                 }
                 .buttonStyle(.plain)
                 Button { showSettings = true } label: {
@@ -1358,6 +1364,9 @@ private struct DashboardTile: View {
     let icon: String
     let title: String
     let subtitle: String
+    /// Expandable tiles （接缝调整/快捷指令） point the chevron down
+    /// while their panel is open instead of always implying a push.
+    var expanded = false
 
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
@@ -1388,6 +1397,8 @@ private struct DashboardTile: View {
             Image(systemName: "chevron.right")
                 .font(.seam(11))
                 .foregroundStyle(SeamStyle.tertiaryInk)
+                .rotationEffect(.degrees(expanded ? 90 : 0))
+                .animation(.easeInOut(duration: 0.25), value: expanded)
                 .padding(12)
                 .allowsHitTesting(false)
         }

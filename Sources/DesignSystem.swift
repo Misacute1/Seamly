@@ -265,14 +265,20 @@ struct SeamBackdrop: View {
                     .blur(radius: 70)
                     .offset(x: 140, y: -60)
                 Rectangle().fill(.ultraThinMaterial).opacity(0.55)
-                // 粉紫星光: a few soft sparkles under the frost.
-                ForEach(0..<14, id: \.self) { i in
-                    Image(systemName: "sparkle")
-                        .font(.system(size: CGFloat(8 + (i * 7) % 14)))
-                        .foregroundStyle(Color(red: 0.96, green: 0.55, blue: 0.78)
-                            .opacity(0.18 + Double(i % 4) * 0.06))
-                        .offset(x: CGFloat((i * 97) % 340 - 170),
-                                y: CGFloat((i * 173) % 640 - 320))
+                // 粉紫星光: a few soft sparkles under the frost,
+                // spread by screen fraction — fixed point offsets
+                // clustered them mid-screen on taller phones and
+                // left the top/bottom bands bare.
+                GeometryReader { geo in
+                    ForEach(0..<14, id: \.self) { i in
+                        Image(systemName: "sparkle")
+                            .font(.system(size: CGFloat(8 + (i * 7) % 14)))
+                            .foregroundStyle(Color(red: 0.96, green: 0.55, blue: 0.78)
+                                .opacity(0.18 + Double(i % 4) * 0.06))
+                            .position(
+                                x: geo.size.width * CGFloat((i * 37) % 100) / 100,
+                                y: geo.size.height * CGFloat((i * 61) % 100) / 100)
+                    }
                 }
             }
         }

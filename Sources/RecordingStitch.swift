@@ -176,10 +176,17 @@ enum RecordingStitch {
             let signature = signature(image)
             if !lastSignature.isEmpty, signature.count == lastSignature.count {
                 var total = 0
-                for i in signature.indices {
+                // RGB only: the signature is RGBA and alpha is a
+                // constant 255, so averaging over all four channels
+                // diluted the mean to 3/4 and the 1.2 static bar
+                // really sat at RGB 1.6 — slow-scroll frames were
+                // dropped as duplicates, stretching every step.
+                for i in stride(from: 0, to: signature.count, by: 4) {
                     total += abs(Int(signature[i]) - Int(lastSignature[i]))
+                        + abs(Int(signature[i + 1]) - Int(lastSignature[i + 1]))
+                        + abs(Int(signature[i + 2]) - Int(lastSignature[i + 2]))
                 }
-                if Double(total) / Double(signature.count) < 1.2 { continue }
+                if Double(total) / Double(signature.count / 4 * 3) < 1.2 { continue }
             }
             // An empty signature (render failure) must not replace
             // the last good one, or every following frame skips the
