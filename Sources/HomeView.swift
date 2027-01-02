@@ -679,11 +679,30 @@ struct HomeView: View {
                     .foregroundStyle(SeamStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("检查录屏") {
+                Button {
                     Task { await refreshAndMaybeAutoStitch() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("检查录屏").font(.seam(13))
+                    }
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .leading, endPoint: .trailing))
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .glassEffect(.clear.interactive(), in: .capsule)
+                    .overlay(Capsule().strokeBorder(
+                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                       startPoint: .leading, endPoint: .trailing),
+                        lineWidth: 1))
+                    .contentShape(Capsule())
                 }
-                .font(.seam(13))
+                .buttonStyle(.plain)
                 .disabled(isWorking)
+                .opacity(isWorking ? 0.55 : 1)
             }
             // Same liquid-glass card as the picker row above; the
             // status line floated bare on the backdrop before.
@@ -738,27 +757,41 @@ struct HomeView: View {
             }.value
             // A long fast scroll can exceed the single-image output
             // cap; discarding the session then lost the whole
-            // recording. Thin frames evenly (keeping first/last,
-            // steps roughly double but overlap usually survives)
-            // and retry instead of failing terminally.
+            // recording. Thin frames evenly (keeping first/last)
+            // and retry instead of failing terminally. The thin
+            // target is sized from the error's actual output
+            // height: halving dropped half the frames (steps
+            // doubled, overlap at risk) even when the output was
+            // only just over the cap, and a 3-4 frame recording
+            // over the cap failed outright with no retry at all.
+            // Simulated (884 wide, cap height 90497): 80 frames /
+            // 95000px thins to 72, not 40; 4 frames thins to 3.
             while true {
                 do {
                     try await createSeam(images, keepFirstIfBroken: false, recording: true)
                     break
-                } catch SeamInputError.outputTooLarge where images.count > 4 {
-                    let stride = Double(images.count - 1) / Double(images.count / 2 - 1)
-                    images = (0..<(images.count / 2)).map {
+                } catch SeamInputError.outputTooLarge(let width, let height, _)
+                    where images.count > 2 {
+                    let frameHeight = images[0].height
+                    let maxHeight = 80_000_000 / max(width, 1)
+                    let fraction = height > frameHeight
+                        ? Double(maxHeight - frameHeight) / Double(height - frameHeight)
+                        : 0.5
+                    let target = max(2, min(images.count - 1,
+                        1 + Int(Double(images.count - 1) * fraction * 0.95)))
+                    let stride = Double(images.count - 1) / Double(target - 1)
+                    images = (0..<target).map {
                         images[Int((Double($0) * stride).rounded())]
                     }
                     stage = "长图太长，抽帧重试…"
                 }
             }
             RecordingStitch.discard(session)
-            var saved = false
-            if let resultURL { saved = await saveToPhotosSilently(resultURL) }
+            var savedNote = "已存入拼接历史"
+            if let resultURL { savedNote = await saveToPhotosSilently(resultURL) }
             await AutoSeamService.notify(
                 title: "Seamly 录屏拼接完成",
-                body: "长图 \(resultSize)，\(saved ? "已存入相册" : "已存入拼接历史（相册未授权）")。")
+                body: "长图 \(resultSize)，\(savedNote)。")
         } catch {
             // Drop failed sessions: keeping them retried on every
             // foreground and popped the failure alert forever.
@@ -858,6 +891,7 @@ struct HomeView: View {
                     Text("PNG").tag("PNG")
                     Text("JPG").tag("JPG")
                 }
+                .tint(SeamStyle.pink)
                 .listRowBackground(Color.white.opacity(0.28))
                 Section {
                     PhotosPicker(selection: $backgroundPickerItem, matching: .images) {
@@ -1325,31 +1359,37 @@ struct HomeView: View {
             lastAutoStitchedBatchSignature = ""
             return
         }
-        let saved = await saveToPhotosSilently(resultURL)
-        await notifyAutoStitchDone(savedToPhotos: saved)
+        let savedNote = await saveToPhotosSilently(resultURL)
+        await notifyAutoStitchDone(savedNote: savedNote)
     }
 
+    /// Returns the banner wording, not just success/failure: a
+    /// failed Photos write with permission already granted used
+    /// to read "相册未授权" and sent the user to Settings for
+    /// nothing (same fix as AutoSeamService).
     @discardableResult
-    private func saveToPhotosSilently(_ url: URL) async -> Bool {
+    private func saveToPhotosSilently(_ url: URL) async -> String {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { return false }
+        guard status == .authorized || status == .limited else {
+            return "已存入拼接历史（相册未授权）"
+        }
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
             }
-            return true
+            return "已存入相册"
         } catch {
-            return false
+            return "已存入拼接历史（存相册失败）"
         }
     }
 
-    private func notifyAutoStitchDone(savedToPhotos: Bool) async {
+    private func notifyAutoStitchDone(savedNote: String) async {
 #if !SEAMLY_PLUGIN
         let center = UNUserNotificationCenter.current()
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
         let content = UNMutableNotificationContent()
         content.title = "Seamly 拼接完成"
-        content.body = "最近一批截图已自动拼接，长图 \(resultSize)，\(savedToPhotos ? "已存入相册" : "已存入拼接历史（相册未授权）")。"
+        content.body = "最近一批截图已自动拼接，长图 \(resultSize)，\(savedNote)。"
         content.sound = .default
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString,
                                                     content: content, trigger: nil))

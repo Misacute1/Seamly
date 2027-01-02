@@ -186,7 +186,16 @@ enum SeamEngine {
                         // Never stack a whole frame (repeats a full
                         // screen at the tail); reuse the last known
                         // scroll step as the seam estimate.
-                        joined.append(joined.last ?? segment.shifts.first ?? height * 2 / 3)
+                        // Last *nonzero* step: a static pair at the
+                        // end of the previous segment made joined.last
+                        // 0, so the next segment stacked at the same
+                        // offset and its first frame duplicated the
+                        // previous one instead of advancing the page
+                        // (simulated: joined [700, 0] + segment [650]
+                        // estimated seam 0, now 700).
+                        joined.append(joined.last(where: { $0 > 0 })
+                            ?? segment.shifts.first(where: { $0 > 0 })
+                            ?? height * 2 / 3)
                     }
                     firstIncluded = false
                     joined.append(contentsOf: segment.shifts)

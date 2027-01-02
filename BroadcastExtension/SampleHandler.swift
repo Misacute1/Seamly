@@ -165,8 +165,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let start = self.startedAt
             let paused = self.pausedAt
             let done = self.finished
+            let frames = self.frameCount
             self.pendingLock.unlock()
             guard !done else { return }
+            // Frame cap here too, not only on buffer arrival: a
+            // screen that goes static right at 80 frames may stop
+            // delivering buffers, so the cap error never fired and
+            // the recording sat "进行中" until the 5-minute cap
+            // instead of finishing stitchable at the frame cap.
+            if frames >= Self.maxFrames {
+                self.finishWithCapError(
+                    code: 3,
+                    message: "录屏已达帧数上限，打开 Seamly 即可拼接已录画面。")
+                return
+            }
             // Enforce the duration cap here too, not only when a
             // buffer arrives: on a static screen ReplayKit may
             // stop delivering buffers entirely, so a forgotten

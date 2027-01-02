@@ -47,18 +47,21 @@ enum AutoSeamService {
             return try SeamHistory.save(data, fileExtension: format.lowercased())
         }.value
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        var savedToPhotos = false
+        // Distinguish no permission from a failed write: both
+        // used to read "相册未授权", sending the user to Settings
+        // to fix a permission that was already granted when the
+        // real failure was the Photos write itself.
+        var savedNote = "已存入拼接历史（相册未授权）"
         if status == .authorized || status == .limited {
             do {
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
                 }
-                savedToPhotos = true
+                savedNote = "已存入相册"
             } catch {
-                savedToPhotos = false
+                savedNote = "已存入拼接历史（存相册失败）"
             }
         }
-        let savedNote = savedToPhotos ? "已存入相册" : "已存入拼接历史（相册未授权）"
         let message = seamed.usedCount < count
             ? "已自动折断不连续截图，拼接连续段 \(seamed.usedCount) / \(count) 张，长图 \(seamed.image.width)×\(seamed.image.height)，\(savedNote)。"
             : "已拼接 \(count) 张截图，长图 \(seamed.image.width)×\(seamed.image.height)，\(savedNote)。"
