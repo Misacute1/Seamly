@@ -940,13 +940,25 @@ enum SeamEngine {
             score <= 14 ? score : 14 + (score - 14) * 0.25
         }
         func continuity(_ shift: Int, _ prev: Int) -> Double {
-            var term = 1.5 * abs(log(Double(shift + 40) / Double(prev + 40)))
-            // Decelerating (incl. stopping at the tail) is natural;
-            // uncapped, the penalty made DP pick an alias row peak
-            // over a true static 0 and repeat the tail. Cap only
-            // the slow-down direction.
-            if shift < prev { term = min(term, 2.0) }
-            return term
+            // Cap both directions at 2. Decelerating (incl.
+            // stopping at the tail) is natural; uncapped, the
+            // penalty made DP pick an alias row peak over a true
+            // static 0 and repeat the tail. The mirror case was
+            // just as real: a recording that starts static and
+            // then scrolls (0 -> 700) paid 4.4 uncapped, so DP
+            // preferred a small alias step for the first real
+            // scroll pair (or a nonzero alias for the static
+            // pair) and the head of the long image repeated or
+            // skipped a chunk. Synthetic DP regression (periodic
+            // alias peaks, 400 seeds/scenario): capping both
+            // ways raised startup-sequence exact shifts
+            // 429/2000 -> 578/2000 (178 -> 273 with alias peaks
+            // systematically scoring 0.8 better), while flick,
+            // constant, slow-ramp and tail sequences were
+            // unchanged — gradual speed changes never reach the
+            // cap, and a capped 2 still breaks score ties toward
+            // the smooth path.
+            min(1.5 * abs(log(Double(shift + 40) / Double(prev + 40))), 2.0)
         }
         if candidates.count == 1 {
             return [candidates[0].min(by: { $0.score < $1.score })!.shift]

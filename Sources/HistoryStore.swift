@@ -45,7 +45,13 @@ struct SeamRecord: Identifiable, Equatable {
         // sides (query does the same): a Chinese keyboard easily
         // produces "２０２７" or "１３２０ｘ２８６８", which never
         // substring-matched the half-width search text.
-        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height)\(tall)"
+        // File size too, in the same form the list displays
+        // ("3.2 MB") plus the compact "3.2mb": the size is right
+        // there in every row, but searching it found nothing.
+        let sizeText = ByteCountFormatter.string(
+            fromByteCount: Int64(bytes), countStyle: .file)
+        let compactSize = sizeText.replacingOccurrences(of: " ", with: "")
+        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height) \(sizeText) \(compactSize)\(tall)"
         self.searchText = (rawSearchText.applyingTransform(
             .fullwidthToHalfwidth, reverse: false) ?? rawSearchText).lowercased()
     }

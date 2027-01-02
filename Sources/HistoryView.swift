@@ -89,7 +89,7 @@ struct HistoryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass")
                                     .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
-                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
+                                TextField("搜索日期、尺寸或大小", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
                                         Image(systemName: "xmark.circle.fill")
@@ -114,8 +114,14 @@ struct HistoryView: View {
                                 .allowsHitTesting(false))
                             .animation(.easeInOut(duration: 0.2), value: searchFocused)
                             if filtered.isEmpty {
-                                ContentUnavailableView("没找到长图", systemImage: "magnifyingglass", description: Text("换个日期或尺寸试试。"))
-                                    .padding(.top, 40)
+                                // Same glass card as the empty-history
+                                // state; bare text floating on the
+                                // backdrop read as a broken page.
+                                ContentUnavailableView("没找到长图", systemImage: "magnifyingglass", description: Text("换个日期、尺寸或大小试试。"))
+                                    .padding(24)
+                                    .seamCard(radius: 28)
+                                    .font(.seam(15))
+                                    .padding(.top, 24)
                             }
                             ForEach(filtered) { record in
                                 Button { selected = record } label: {

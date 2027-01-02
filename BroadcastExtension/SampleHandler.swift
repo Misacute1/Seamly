@@ -99,16 +99,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
-        startedAt = Date()
         lastCheckedAt = .distantPast
         lastHeartbeatAt = .distantPast
         frameCount = 0
         lastSignature = []
-        finished = false
         pendingLock.lock()
+        startedAt = Date()
+        finished = false
         manifestFinished = false
-        pendingLock.unlock()
         pausedAt = nil
+        pendingLock.unlock()
         container = SeamlyAppGroup.container
         guard let container else {
             finishBroadcastWithError(NSError(
@@ -132,8 +132,34 @@ final class SampleHandler: RPBroadcastSampleHandler {
         timer.schedule(deadline: .now() + Self.heartbeatInterval,
                        repeating: Self.heartbeatInterval)
         timer.setEventHandler { [weak self] in
-            guard let self, !self.finished else { return }
-            self.writeHeartbeat(stage: self.pausedAt == nil ? "recording" : "paused")
+            guard let self else { return }
+            // Snapshot under the lock: startedAt/pausedAt/finished
+            // are written from the sample and lifecycle queues.
+            self.pendingLock.lock()
+            let start = self.startedAt
+            let paused = self.pausedAt
+            let done = self.finished
+            self.pendingLock.unlock()
+            guard !done else { return }
+            // Enforce the duration cap here too, not only when a
+            // buffer arrives: on a static screen ReplayKit may
+            // stop delivering buffers entirely, so a forgotten
+            // recording ran forever — heartbeat stayed fresh, the
+            // app reported 录屏进行中 indefinitely, and the
+            // session never became stitchable until the user
+            // remembered to stop it. Paused time does not count
+            // (startedAt is shifted on resume; subtract the
+            // in-progress pause here).
+            let now = Date()
+            let active = now.timeIntervalSince(start)
+                - (paused.map { now.timeIntervalSince($0) } ?? 0)
+            if active > Self.maxDuration {
+                self.finishWithCapError(
+                    code: 2,
+                    message: "录屏已达 5 分钟上限，打开 Seamly 即可拼接已录画面。")
+                return
+            }
+            self.writeHeartbeat(stage: paused == nil ? "recording" : "paused")
         }
         timer.resume()
         heartbeatTimer = timer
@@ -151,8 +177,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // callback overwrote it, so the resumed duration shift
         // under-counted the paused span and the 5-minute cap
         // could still fire right after a long pause.
-        guard pausedAt == nil else { return }
-        pausedAt = Date()
+        pendingLock.lock()
+        let alreadyPaused = pausedAt != nil
+        if !alreadyPaused { pausedAt = Date() }
+        pendingLock.unlock()
+        guard !alreadyPaused else { return }
         writeHeartbeat(stage: "paused")
     }
 
@@ -161,21 +190,58 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // cleared the signature and forced a duplicate static
         // frame into the session; only a real pause needs the
         // reset below.
-        guard pausedAt != nil else { return }
+        pendingLock.lock()
+        let paused = pausedAt
+        if let paused {
+            // Paused time is not recording time: it counted toward the
+            // 5-minute cap (and the early dense-check window), so a
+            // long pause made the next frame finish the broadcast with
+            // the duration error even though little was recorded.
+            startedAt = startedAt.addingTimeInterval(
+                Date().timeIntervalSince(paused))
+            pausedAt = nil
+        }
+        pendingLock.unlock()
+        guard paused != nil else { return }
         // Do not let the pause gap look like one giant scroll jump with a
         // stale comparison frame; the next frame is always saved.
         lastSignature = []
         lastCheckedAt = .distantPast
-        // Paused time is not recording time: it counted toward the
-        // 5-minute cap (and the early dense-check window), so a
-        // long pause made the next frame finish the broadcast with
-        // the duration error even though little was recorded.
-        if let pausedAt {
-            startedAt = startedAt.addingTimeInterval(
-                Date().timeIntervalSince(pausedAt))
-            self.pausedAt = nil
-        }
         writeHeartbeat(stage: "recording")
+    }
+
+    /// First caller wins: the heartbeat timer (duration cap on a
+    /// static screen), the sample queue (frame/duration caps) and
+    /// broadcastFinished can now race to end the same broadcast,
+    /// and finishBroadcastWithError must only fire once.
+    private func claimFinished() -> Bool {
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        if finished { return false }
+        finished = true
+        return true
+    }
+
+    /// End the broadcast for a cap (frames/duration) from any
+    /// queue. The drain hops off writeQueue first: the heartbeat
+    /// timer runs on writeQueue, and writeQueue.sync from inside
+    /// it would deadlock.
+    private func finishWithCapError(code: Int, message: String) {
+        guard claimFinished() else { return }
+        stopHeartbeatTimer()
+        markManifestFinished()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
+            // Flush queued encodes before marking finished, or the
+            // main app can read finished=true while the last
+            // frames are still in flight and stitch a short batch.
+            self.writeQueue.sync {}
+            self.writeManifest(finished: true)
+            self.writeHeartbeat(stage: "finished")
+            self.finishBroadcastWithError(NSError(
+                domain: "com.seamly.yeye.broadcast", code: code,
+                userInfo: [NSLocalizedDescriptionKey: message]))
+        }
     }
 
     private func markManifestFinished() {
@@ -185,7 +251,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     override func broadcastFinished() {
-        finished = true
+        // A cap may have claimed the finish already; still drain
+        // and re-write the finished manifest/heartbeat (idempotent)
+        // so the session is stitchable either way.
+        _ = claimFinished()
         stopHeartbeatTimer()
         markManifestFinished()
         // Flush queued encodes before marking finished, or the main app
@@ -202,28 +271,28 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // arriving during a pause (user switched apps / locked the
         // screen), those frames are unrelated content that breaks
         // the seam chain on resume.
-        guard sampleBufferType == .video, !finished, pausedAt == nil,
+        pendingLock.lock()
+        let done = finished
+        let paused = pausedAt != nil
+        let start = startedAt
+        pendingLock.unlock()
+        guard sampleBufferType == .video, !done, !paused,
               let dir = sessionDir else { return }
         if frameCount >= Self.maxFrames {
             // Going silent here left manifest finished=false; after
             // 20s the app treated the session as stale, stitched and
             // deleted it while recording was still running. Finish
             // cleanly so the app stitches the full batch.
-            finished = true
-            stopHeartbeatTimer()
-            markManifestFinished()
-            writeQueue.sync {}
-            writeManifest(finished: true)
-            finishBroadcastWithError(NSError(
-                domain: "com.seamly.yeye.broadcast", code: 3,
-                userInfo: [NSLocalizedDescriptionKey: "录屏已达帧数上限，打开 Seamly 即可拼接已录画面。"]))
+            finishWithCapError(
+                code: 3,
+                message: "录屏已达帧数上限，打开 Seamly 即可拼接已录画面。")
             return
         }
         let now = Date()
         // The first frame never waits: no interval, no static check
         // (lastSignature is empty), no backlog drop below.
         let isFirstFrame = frameCount == 0
-        let interval = now.timeIntervalSince(startedAt) < Self.earlyWindow
+        let interval = now.timeIntervalSince(start) < Self.earlyWindow
             ? Self.earlyInterval : Self.minInterval
         guard isFirstFrame
                 || now.timeIntervalSince(lastCheckedAt) >= interval else { return }
@@ -231,15 +300,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // only advanced on save, so a static/slow screen re-rendered the
         // signature on every incoming buffer (~60/s) and recording lagged.
         lastCheckedAt = now
-        if now.timeIntervalSince(startedAt) > Self.maxDuration {
-            finished = true
-            stopHeartbeatTimer()
-            markManifestFinished()
-            writeQueue.sync {}
-            writeManifest(finished: true)
-            finishBroadcastWithError(NSError(
-                domain: "com.seamly.yeye.broadcast", code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "录屏已达 5 分钟上限，打开 Seamly 即可拼接已录画面。"]))
+        if now.timeIntervalSince(start) > Self.maxDuration {
+            finishWithCapError(
+                code: 2,
+                message: "录屏已达 5 分钟上限，打开 Seamly 即可拼接已录画面。")
             return
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -362,10 +426,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func writeManifest(finished: Bool, frames: Int? = nil) {
         guard let dir = sessionDir else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // Snapshot under the lock (see writeHeartbeat): this now
+        // runs from the sample queue, writeQueue and the cap
+        // finisher's global queue, while startedAt shifts on
+        // resume and frameCount increments on the sample queue.
+        pendingLock.lock()
+        let count = frameCount
+        let start = startedAt
+        pendingLock.unlock()
         let manifest: [String: Any] = [
             "finished": finished,
-            "frames": frames ?? frameCount,
-            "startedAt": startedAt.timeIntervalSince1970,
+            "frames": frames ?? count,
+            "startedAt": start.timeIntervalSince1970,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: manifest) {
             try? data.write(to: dir.appendingPathComponent("manifest.json"), options: .atomic)
