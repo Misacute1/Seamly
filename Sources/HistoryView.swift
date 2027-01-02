@@ -73,8 +73,21 @@ struct HistoryView: View {
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(record.date.formatted(date: .abbreviated, time: .shortened))
                                                 .font(.seam(15)).foregroundStyle(SeamStyle.ink)
-                                            Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
-                                                .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                                            HStack(spacing: 6) {
+                                                Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
+                                                    .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                                                if record.width > 0, record.height > record.width * 2 {
+                                                    Text("长图")
+                                                        .font(.seam(10))
+                                                        .foregroundStyle(.white)
+                                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                                        .background(LinearGradient(
+                                                            colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                                                     Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                                            startPoint: .leading, endPoint: .trailing),
+                                                            in: Capsule())
+                                                }
+                                            }
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.right")
@@ -143,8 +156,9 @@ struct HistoryView: View {
                 .buttonStyle(.plain)
                 Text("拼接历史").font(.seam(17)).foregroundStyle(SeamStyle.ink)
                 if !records.isEmpty {
-                    Text("\(records.count) 张")
+                    Text("\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(records.reduce(0) { $0 + $1.bytes }), countStyle: .file))")
                         .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                        .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .glassEffect(.clear, in: .capsule)
                         .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))

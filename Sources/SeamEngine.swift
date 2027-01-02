@@ -206,10 +206,22 @@ enum SeamEngine {
         // of the geometric midpoint, which could cut through a text
         // line or a translucent fixed bar and leave a ghost slice.
         var seams: [Int] = []
-        var previousSignature = signature(images[0])
+        // Signatures are only needed when optimalSeam will actually
+        // scan the overlap (shift > 0 and overlap > 32); static
+        // seams, whole-frame stacks and tiny overlaps take the
+        // midpoint path. Computing a full-height signature for
+        // every frame regardless wasted a downscale render per
+        // image on every manual seam-adjust tick.
+        var previousSignature: Signature? = nil
+        var previousIndex = -1
         for index in shifts.indices {
             let shift = shifts[index]
-            let currentSignature = signature(images[index + 1])
+            let needsScan = shift > 0 && height - shift > 32
+            if needsScan, previousIndex != index {
+                previousSignature = signature(images[index])
+                previousIndex = index
+            }
+            let currentSignature = needsScan ? signature(images[index + 1]) : nil
             // Seams must advance monotonically in output coordinates.
             // Each optimal seam is picked inside its own overlap
             // [shift, height], but with small scroll steps the first
@@ -224,7 +236,7 @@ enum SeamEngine {
             // and render threw renderFailed on a valid adjustment.
             let lowerBound = min(height, index == 0 ? shift
                 : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1)))
-            if let previousSignature, let currentSignature {
+            if needsScan, let previousSignature, let currentSignature {
                 seams.append(optimalSeam(previousSignature, currentSignature,
                                          shift: shift, height: height,
                                          lowerBound: lowerBound))
@@ -232,7 +244,10 @@ enum SeamEngine {
                 seams.append(max(lowerBound,
                                  midpointSeam(shift: shift, height: height)))
             }
+            // The next seam's "previous" is this seam's current
+            // frame; keep it only when it was actually computed.
             previousSignature = currentSignature
+            previousIndex = currentSignature == nil ? -1 : index + 1
         }
         for index in images.indices {
             let start = index == 0 ? 0 : max(0, seams[index - 1] - shifts[index - 1])
@@ -386,6 +401,7 @@ enum SeamEngine {
                 (max(bars.top, Int(Double(height) * 0.16)),
                  max(bars.bottom, Int(Double(height) * 0.125))),
                 (bars.top, min(bars.bottom, Int(Double(height) * 0.09))),
+                (min(bars.top, Int(Double(height) * 0.16)), bars.bottom),
                 (0, 0),
             ]
             for variant in variants
@@ -432,6 +448,20 @@ enum SeamEngine {
         if shrunk.bottom != bars.bottom {
             let retry = attempt(shrunk, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: shrunk) }
+        }
+        // Mirror failure at the top, previously missing: a blank band
+        // under the header that is identical in both shots (white
+        // page top, empty chat area) extends the detected top bar
+        // deep into the content (synthetic: chrome 300 + blank band
+        // detected as top 745 on a 2868 shot), which caps the
+        // reachable shift below the true scroll step and the seam
+        // breaks or lands on an alias. Retry with the top exclusion
+        // capped at a plausible chrome height; same reliability bar.
+        let shrunkTop = (top: min(bars.top, Int(Double(height) * 0.16)),
+                         bottom: bars.bottom)
+        if shrunkTop.top != bars.top {
+            let retry = attempt(shrunkTop, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: shrunkTop) }
         }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as

@@ -284,7 +284,14 @@ struct HomeView: View {
                                         if let thumbnail = batch.thumbnails[asset.localIdentifier] {
                                             Image(uiImage: thumbnail).resizable().scaledToFit()
                                         } else {
-                                            RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.95))
+                                            ZStack {
+                                                LinearGradient(colors: [Color(red: 0.98, green: 0.88, blue: 0.93),
+                                                                        Color(red: 0.90, green: 0.88, blue: 0.99)],
+                                                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                                                Image(systemName: "photo")
+                                                    .font(.system(size: 20))
+                                                    .foregroundStyle(SeamStyle.pink.opacity(0.55))
+                                            }
                                         }
                                     }
                                     .frame(width: thumbnailWidth(for: asset), height: 208)
@@ -766,7 +773,12 @@ struct HomeView: View {
                     Image(uiImage: image).resizable().scaledToFit()
                         .frame(maxWidth: .infinity)
                 }
-                .frame(height: 540)
+                // Height follows the result's aspect (approx. card
+                // width 340): a short two-shot result no longer sits
+                // in a fixed 540pt well of empty glass, and a long
+                // result still caps at 540 and scrolls.
+                .frame(height: min(540, max(240,
+                    340 * image.size.height / max(image.size.width, 1))))
                 .background(Color.white.opacity(0.18))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))

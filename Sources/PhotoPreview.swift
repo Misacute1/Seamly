@@ -138,9 +138,13 @@ private struct ScreenshotPage: View {
                 ProgressView().tint(.white)
             }
         }
-        .task(id: "\(active)-\(retry)") {
+        // Asset id in the task key: a page reused for a different
+        // asset while staying active kept showing the previous
+        // screenshot's original.
+        .task(id: "\(asset.localIdentifier)-\(active)-\(retry)") {
             guard active else { image = nil; failed = false; return }
             failed = false
+            image = nil
             do {
                 let original = try await ScreenshotBatchStore.originalImage(for: asset)
                 guard !Task.isCancelled else { return }

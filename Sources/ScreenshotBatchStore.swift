@@ -10,11 +10,18 @@ final class ScreenshotBatchStore: ObservableObject {
     @Published private(set) var authorization = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @Published private(set) var isLoading = false
 
-    var dateRange: String {
-        guard let first = assets.first?.creationDate, let last = assets.last?.creationDate else { return "" }
+    private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_Hans")
         formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    var dateRange: String {
+        guard let first = assets.first?.creationDate, let last = assets.last?.creationDate else { return "" }
+        // DateFormatter creation is expensive and dateRange is read
+        // on every HomeView render; reuse one instance.
+        let formatter = Self.timeFormatter
         let day = Calendar.current.isDateInToday(last) ? "今天" : Calendar.current.isDateInYesterday(last) ? "昨天" : "近期"
         return "\(day) \(formatter.string(from: first))–\(formatter.string(from: last)) · 尺寸一致"
     }
@@ -32,14 +39,17 @@ final class ScreenshotBatchStore: ObservableObject {
 
     private func exclude(_ ids: Set<String>) {
         guard !ids.isEmpty else { return }
-        // Keep insertion order so the 500 cap drops the oldest
+        // Keep insertion order so the cap drops the oldest
         // exclusions. Round-tripping through a Set made the order
         // arbitrary and could resurrect just-erased screenshots
-        // while keeping ancient ones excluded forever.
+        // while keeping ancient ones excluded forever. The cap is
+        // 5000, not 500: batches only scan the last 7 days, but a
+        // heavy screenshotter erasing >500 shots inside that window
+        // saw the oldest erased ones come back into 最近一批.
         var list = UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? []
         let known = Set(list)
         list.append(contentsOf: ids.filter { !known.contains($0) }.sorted())
-        if list.count > 500 { list = Array(list.suffix(500)) }
+        if list.count > 5000 { list = Array(list.suffix(5000)) }
         UserDefaults.standard.set(list, forKey: Self.excludedKey)
     }
 
