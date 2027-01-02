@@ -30,6 +30,14 @@ struct SeamResult {
     /// reuse them instead of re-rendering a signature for every
     /// source image on every slider tick.
     var signatures: [SeamEngine.Signature?] = []
+    /// Fixed bars detected per seam pair during render, handed
+    /// back like signatures: bars depend only on the signature
+    /// pair, yet every seam-adjust slider tick re-ran the
+    /// full-height bar detection for every seam (79 passes on an
+    /// 80-frame recording) to rediscover the same values. Nil
+    /// where the overlap was too small to scan; a later tick
+    /// that widens that overlap computes it then.
+    var bars: [(top: Int, bottom: Int)?] = []
     /// Range of input images actually stitched. When the batch contains a
     /// discontinuity, combine auto-breaks at the unreliable seam and only
     /// stitches one continuous segment; this range says which one.
@@ -243,7 +251,8 @@ enum SeamEngine {
     }
 
     static func render(_ images: [CGImage], shifts: [Int],
-                       signatures providedSignatures: [Signature?]? = nil) throws -> SeamResult {
+                       signatures providedSignatures: [Signature?]? = nil,
+                       bars providedBars: [(top: Int, bottom: Int)?]? = nil) throws -> SeamResult {
         guard let first = images.first, shifts.count == images.count - 1,
               shifts.allSatisfy({ $0 >= 0 }),
               images.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
@@ -293,6 +302,10 @@ enum SeamEngine {
             (providedSignatures?.count == images.count
                 ? providedSignatures!
                 : Array(repeating: nil, count: images.count))
+        var collectedBars: [(top: Int, bottom: Int)?] =
+            (providedBars?.count == shifts.count
+                ? providedBars!
+                : Array(repeating: nil, count: shifts.count))
         func cachedSignature(_ index: Int) -> Signature? {
             if let providedSignatures,
                providedSignatures.count == images.count,
@@ -339,11 +352,14 @@ enum SeamEngine {
             let lowerBound = min(height, index == 0 ? shift
                 : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1)))
             if needsScan, let previousSignature, let currentSignature {
+                if collectedBars[index] == nil {
+                    collectedBars[index] = fixedBars(previousSignature,
+                                                     currentSignature)
+                }
                 seams.append(optimalSeam(previousSignature, currentSignature,
                                          shift: shift, height: height,
                                          lowerBound: lowerBound,
-                                         bars: fixedBars(previousSignature,
-                                                         currentSignature)))
+                                         bars: collectedBars[index] ?? (0, 0)))
             } else {
                 seams.append(max(lowerBound,
                                  midpointSeam(shift: shift, height: height)))
@@ -367,6 +383,7 @@ enum SeamEngine {
         guard let result = context.makeImage() else { throw SeamInputError.renderFailed }
         var seamResult = SeamResult(image: result, shifts: shifts)
         if cacheSignatures { seamResult.signatures = collectedSignatures }
+        seamResult.bars = collectedBars
         return seamResult
     }
 

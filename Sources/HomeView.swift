@@ -27,6 +27,7 @@ struct HomeView: View {
     @State private var seamShifts: [Double] = []
     @State private var seamOriginalShifts: [Double] = []
     @State private var seamSignatures: [SeamEngine.Signature?] = []
+    @State private var seamBars: [(top: Int, bottom: Int)?] = []
     @State private var resultCountLabel = ""
     @State private var seamAdjustTask: Task<Void, Never>?
     @State private var seamRenderGeneration = 0
@@ -526,6 +527,7 @@ struct HomeView: View {
         seamShifts = []
         seamOriginalShifts = []
         seamSignatures = []
+        seamBars = []
         resultCountLabel = ""
         seamDetail = ""
         showSeamDetail = false
@@ -1044,6 +1046,22 @@ struct HomeView: View {
                         Text(seamShifts.count > 1 ? "接缝 \(index + 1) 位移" : "接缝位移")
                             .font(.seam(17)).foregroundStyle(SeamStyle.ink)
                         Spacer()
+                        if index < seamOriginalShifts.count,
+                           Int(seamShifts[index].rounded()) != Int(seamOriginalShifts[index].rounded()) {
+                            let delta = Int(seamShifts[index].rounded())
+                                - Int(seamOriginalShifts[index].rounded())
+                            Text(delta > 0 ? "+\(delta)" : "\(delta)")
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(SeamStyle.secondaryInk)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .glassEffect(.clear, in: .capsule)
+                                .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.45),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.45)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
+                                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                        }
                         Text("\(Int(seamShifts[index].rounded()))")
                             .font(.system(size: 17, weight: .semibold).monospacedDigit())
                             .foregroundStyle(LinearGradient(
@@ -1210,6 +1228,7 @@ struct HomeView: View {
         let generation = seamRenderGeneration
         let images = sourceImages
         let cachedSignatures = seamSignatures
+        let cachedBars = seamBars
         let shifts = seamShifts.map { Int($0.rounded()) }
         let format = outputType == "JPG" ? "JPG" : "PNG"
         seamAdjustTask = Task {
@@ -1219,7 +1238,8 @@ struct HomeView: View {
             do {
                 rendered = try await Task.detached(priority: .userInitiated) {
                     try SeamEngine.render(images, shifts: shifts,
-                                          signatures: cachedSignatures)
+                                          signatures: cachedSignatures,
+                                          bars: cachedBars)
                 }.value
             } catch {
                 // Silent failure left the slider moving with no
@@ -1262,6 +1282,9 @@ struct HomeView: View {
             } else { return }
             if rendered.signatures.count == images.count {
                 seamSignatures = rendered.signatures
+            }
+            if rendered.bars.count == shifts.count {
+                seamBars = rendered.bars
             }
             resultImage = uiImage
             resultURL = url
@@ -1506,6 +1529,7 @@ struct HomeView: View {
         seamShifts = seamed.shifts.map(Double.init)
         seamOriginalShifts = seamShifts
         seamSignatures = seamed.signatures
+        seamBars = seamed.bars
         resultImage = uiImage
         resultURL = url
         resultCountLabel = seamed.usedCount < images.count

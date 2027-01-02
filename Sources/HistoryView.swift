@@ -154,6 +154,19 @@ struct HistoryView: View {
                                             HStack(spacing: 6) {
                                                 Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
                                                     .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                                                Text(record.url.pathExtension.uppercased())
+                                                    .font(.seam(10))
+                                                    .foregroundStyle(LinearGradient(
+                                                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                                        startPoint: .leading, endPoint: .trailing))
+                                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                                    .glassEffect(.clear, in: Capsule())
+                                                    .overlay(Capsule().strokeBorder(
+                                                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                                       startPoint: .leading, endPoint: .trailing),
+                                                        lineWidth: 1))
                                                 if record.width > 0, record.height > record.width * 2 {
                                                     Text("长图")
                                                         .font(.seam(10))
@@ -299,10 +312,10 @@ struct HistoryView: View {
         } message: { Text(statusText ?? "") }
         .confirmationDialog("清空所有拼接记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空记录", role: .destructive) {
-                var failed = 0
-                for record in records {
-                    do { try SeamHistory.delete(record) } catch { failed += 1 }
-                }
+                // deleteAll also removes corrupt files load()
+                // filtered out of the list; deleting only the
+                // loaded records left those behind forever.
+                let failed = SeamHistory.deleteAll()
                 reload()
                 if failed > 0 { statusText = "有 \(failed) 张没删掉，还在列表里。" }
             }
@@ -346,7 +359,10 @@ private struct HistoryThumbnail: View {
             }
         }
         .task(id: "\(url.path)|\(revision)|\(modified.timeIntervalSince1970)") {
-            image = nil
+            // Keep the previous thumbnail while the new revision
+            // decodes: nil-ing first flashed the placeholder
+            // gradient on every seam-adjust overwrite. A failed
+            // decode still replaces it with the placeholder below.
             let decoded: UIImage? = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
                 let options: [CFString: Any] = [

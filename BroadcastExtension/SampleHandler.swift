@@ -270,14 +270,28 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard claimFinished() else { return }
         stopHeartbeatTimer()
         markManifestFinished()
+        // Capture the owning session: the drain below is async, and
+        // a new recording can start before it lands. Writing then
+        // marked the *new* session finished, overwrote its live
+        // heartbeat with "finished" (so the app could stitch and
+        // delete the live session), and finishBroadcastWithError
+        // killed the new broadcast outright.
+        pendingLock.lock()
+        let generation = sessionGeneration
+        let dir = sessionDir
+        pendingLock.unlock()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
             // Flush queued encodes before marking finished, or the
             // main app can read finished=true while the last
             // frames are still in flight and stitch a short batch.
             self.writeQueue.sync {}
-            self.writeManifest(finished: true)
-            self.writeHeartbeat(stage: "finished")
+            self.pendingLock.lock()
+            let stillCurrent = self.sessionGeneration == generation
+            self.pendingLock.unlock()
+            guard stillCurrent else { return }
+            self.writeManifest(finished: true, dir: dir)
+            self.writeHeartbeat(stage: "finished", generation: generation)
             self.finishBroadcastWithError(NSError(
                 domain: "com.seamly.yeye.broadcast", code: code,
                 userInfo: [NSLocalizedDescriptionKey: message]))
@@ -297,12 +311,23 @@ final class SampleHandler: RPBroadcastSampleHandler {
         _ = claimFinished()
         stopHeartbeatTimer()
         markManifestFinished()
+        pendingLock.lock()
+        let generation = sessionGeneration
+        let dir = sessionDir
+        pendingLock.unlock()
         // Flush queued encodes before marking finished, or the main app
         // can read finished=true while the last frames are still in
         // flight and stitch a short batch.
         writeQueue.sync {}
-        writeManifest(finished: true)
-        writeHeartbeat(stage: "finished")
+        // Same stale-session guard as the cap finisher: if a new
+        // recording already started, its manifest/heartbeat are
+        // not this finish's to overwrite.
+        pendingLock.lock()
+        let stillCurrent = sessionGeneration == generation
+        pendingLock.unlock()
+        guard stillCurrent else { return }
+        writeManifest(finished: true, dir: dir)
+        writeHeartbeat(stage: "finished", generation: generation)
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
@@ -485,25 +510,32 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 // A late encode must not flip a finished session
                 // back to unfinished (or overwrite the finished
-                // heartbeat with a recording one).
+                // heartbeat with a recording one). Nor may a
+                // previous session's encode touch the new
+                // session: manifestFinished is reset on start, so
+                // that check alone let it write the new session's
+                // manifest/heartbeat with stale intent.
                 self.pendingLock.lock()
                 let alreadyFinished = self.manifestFinished
+                let sameSession = self.sessionGeneration == generation
                 self.pendingLock.unlock()
-                if !alreadyFinished {
+                if sameSession, !alreadyFinished {
                     // Snapshot counts, not the file index: with
                     // failed writes freed above, index runs
                     // ahead of the frames actually on disk.
-                    self.writeManifest(finished: false)
+                    self.writeManifest(finished: false, dir: dir)
                     if heartbeatDue {
-                        self.writeHeartbeat(stage: "recording")
+                        self.writeHeartbeat(stage: "recording",
+                                            generation: generation)
                     }
                 }
             }
         }
     }
 
-    private func writeManifest(finished: Bool, frames: Int? = nil) {
-        guard let dir = sessionDir else { return }
+    private func writeManifest(finished: Bool, frames: Int? = nil,
+                               dir capturedDir: URL? = nil) {
+        guard let dir = capturedDir ?? sessionDir else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // Snapshot under the lock (see writeHeartbeat): this now
         // runs from the sample queue, writeQueue and the cap
@@ -526,8 +558,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// Liveness proof for the main app's status line. Written at launch,
     /// start, periodically while recording, and finish, at the container
     /// root so it survives session cleanup.
-    private func writeHeartbeat(stage: String, frames: Int? = nil) {
+    private func writeHeartbeat(stage: String, frames: Int? = nil,
+                                generation: Int? = nil) {
         guard let container else { return }
+        // A stale session's heartbeat must not overwrite the
+        // current session's: "finished" over a live recording
+        // makes the app treat it as dead (see finishWithCapError).
+        if let generation {
+            pendingLock.lock()
+            let stillCurrent = sessionGeneration == generation
+            pendingLock.unlock()
+            guard stillCurrent else { return }
+        }
         // Snapshot under the lock: writeFailures is incremented on
         // writeQueue, frameCount/rawFrameSize change on the sample
         // queue, and the heartbeat timer now also calls this from

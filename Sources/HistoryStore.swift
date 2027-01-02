@@ -149,4 +149,22 @@ enum SeamHistory {
     static func delete(_ record: SeamRecord) throws {
         try FileManager.default.removeItem(at: record.url)
     }
+
+    /// Clear-all must remove every image file in the folder, not
+    /// just the records load() could read: a corrupt/truncated
+    /// file is filtered out of the list (0-dimension guard), so
+    /// deleting only loaded records left it behind forever —
+    /// invisible, uncounted in the size capsule, and "清空"
+    /// never actually emptied the folder. Returns failure count.
+    static func deleteAll() -> Int {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        var failed = 0
+        for url in urls
+        where ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased()) {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { failed += 1 }
+        }
+        return failed
+    }
 }
