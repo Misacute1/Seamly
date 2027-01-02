@@ -195,6 +195,12 @@ enum SeamEngine {
             throw SeamInputError.renderFailed
         }
         context.interpolationQuality = .none
+        // A seam shift beyond one screen (manual seam adjust, or a
+        // stacked whole frame) leaves a gap band between slices.
+        // Fill white first: untouched premultiplied pixels are
+        // transparent, which JPEG export renders black.
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: outputHeight))
         // Put each seam inside the actual overlap where the two frames
         // already agree best (blank row / identical content), instead
         // of the geometric midpoint, which could cut through a text
@@ -213,8 +219,11 @@ enum SeamEngine {
             // renderFailed on an otherwise good stitch (reproduced:
             // height 1920, shifts 100/100, seams 1824/196). Bound
             // each seam below by the previous seam's output position.
-            let lowerBound = index == 0 ? shift
-                : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1))
+            // Clamp to the frame: a shift past one screen height
+            // (seam slider +800) pushed the seam past the frame end
+            // and render threw renderFailed on a valid adjustment.
+            let lowerBound = min(height, index == 0 ? shift
+                : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1)))
             if let previousSignature, let currentSignature {
                 seams.append(optimalSeam(previousSignature, currentSignature,
                                          shift: shift, height: height,
@@ -226,7 +235,7 @@ enum SeamEngine {
             previousSignature = currentSignature
         }
         for index in images.indices {
-            let start = index == 0 ? 0 : seams[index - 1] - shifts[index - 1]
+            let start = index == 0 ? 0 : max(0, seams[index - 1] - shifts[index - 1])
             let end = index == images.count - 1 ? height : seams[index]
             if end == start { continue }
             guard start >= 0, end > start, end <= height,
@@ -442,7 +451,7 @@ enum SeamEngine {
         var coarse: [(score: Double, shift: Int)] = []
         coarse.reserveCapacity((maxShift - minShift) / 2 + 1)
         for shift in stride(from: minShift, through: maxShift, by: 2) {
-            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4) {
+            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4, columnStep: 2) {
                 coarse.append((result.value, shift))
             }
         }
@@ -777,7 +786,8 @@ enum SeamEngine {
     }
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int,
-                              bars: (top: Int, bottom: Int), rowStep: Int) -> MatchScore? {
+                              bars: (top: Int, bottom: Int), rowStep: Int,
+                              columnStep: Int = 1) -> MatchScore? {
         let height = a.height
         let overlap = height - shift
         // b rows [lo, hi) are compared with a rows [lo + shift, hi + shift).
@@ -803,7 +813,7 @@ enum SeamEngine {
             for y in stride(from: lo, to: hi, by: rowStep) {
                 let aRow = (y + shift) * a.width
                 let bRow = y * b.width
-                for x in 0..<a.width {
+                for x in stride(from: 0, to: a.width, by: columnStep) {
                     let ai = aRow + x
                     let bi = bRow + x
                     let aEdge = Int(aEdges[ai])

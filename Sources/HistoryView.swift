@@ -24,7 +24,10 @@ struct HistoryView: View {
             Group {
                 if records.isEmpty {
                     ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
-                        .padding(.top, 90)
+                        .padding(24)
+                        .seamCard(radius: 28)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 128)
                         .font(.seam(15))
                 } else {
                     ScrollView {
@@ -32,7 +35,7 @@ struct HistoryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass")
                                     .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
-                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15))
+                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled()
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
                                         Image(systemName: "xmark.circle.fill")

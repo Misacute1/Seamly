@@ -1,6 +1,7 @@
 import Photos
 import ImageIO
 import SwiftUI
+import UIKit
 
 @MainActor
 final class ScreenshotBatchStore: ObservableObject {
@@ -161,6 +162,26 @@ final class ScreenshotBatchStore: ObservableObject {
         return images
     }
 
+    /// CGImageSource / UIImage.cgImage ignore EXIF orientation, so a
+    /// rotated manual pick stitched sideways (or failed the size
+    /// check against upright shots). Redraw only when rotated;
+    /// upright screenshots keep their exact original pixels.
+    static func uprightImage(from data: Data) -> CGImage? {
+        guard let image = UIImage(data: data) else { return nil }
+        return uprightImage(image)
+    }
+
+    static func uprightImage(_ image: UIImage) -> CGImage? {
+        guard image.imageOrientation != .up else { return image.cgImage }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: image.size))
+        }.cgImage
+    }
+
     static func originalImage(for asset: PHAsset) async throws -> CGImage {
         do {
             return try await originalDataImage(for: asset)
@@ -204,8 +225,7 @@ final class ScreenshotBatchStore: ObservableObject {
                 if (info?[PHImageCancelledKey] as? Bool) == true {
                     continuation.resume(throwing: CancellationError()); return
                 }
-                guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                guard let data, let image = uprightImage(from: data) else {
                     continuation.resume(throwing: SeamInputError.unreadableImage); return
                 }
                 continuation.resume(returning: image)
@@ -236,7 +256,7 @@ final class ScreenshotBatchStore: ObservableObject {
                 guard box.claim() else { return }
                 timeout.cancel()
                 if let error = info?[PHImageErrorKey] as? Error { continuation.resume(throwing: error); return }
-                guard let cgImage = image?.cgImage else {
+                guard let image, let cgImage = uprightImage(image) else {
                     continuation.resume(throwing: SeamInputError.unreadableImage); return
                 }
                 continuation.resume(returning: cgImage)

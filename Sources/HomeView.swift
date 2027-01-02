@@ -921,7 +921,7 @@ struct HomeView: View {
         let generation = seamRenderGeneration
         let images = sourceImages
         let shifts = seamShifts.map { Int($0.rounded()) }
-        let format = outputType
+        let format = outputType == "JPG" ? "JPG" : "PNG"
         seamAdjustTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled, images.count >= 2 else { return }
@@ -1026,7 +1026,7 @@ struct HomeView: View {
         guard signature != lastAutoStitchedBatchSignature else { return }
         lastAutoStitchedBatchSignature = signature
         let previousResultURL = resultURL
-        await stitchRecentBatch()
+        await stitchRecentBatch(presentPreview: false)
         guard let resultURL, resultURL != previousResultURL else {
             // Failed: allow a retry on next open/foreground.
             lastAutoStitchedBatchSignature = ""
@@ -1063,7 +1063,7 @@ struct HomeView: View {
 #endif
     }
 
-    private func stitchRecentBatch(snapshot: [PHAsset]? = nil) async {
+    private func stitchRecentBatch(snapshot: [PHAsset]? = nil, presentPreview: Bool = true) async {
         // Previously a second call while working fell through and
         // ran a concurrent stitch, then cleared the first job's
         // isWorking flag on exit.
@@ -1080,7 +1080,7 @@ struct HomeView: View {
                     stage = "读取第 \(done) / \(total) 张…"
                 }
             }
-            try await createSeam(images)
+            try await createSeam(images, presentPreview: presentPreview)
         } catch { showError(error) }
         await runPendingManualStitch()
     }
@@ -1119,8 +1119,7 @@ struct HomeView: View {
                 stage = "读取第 \(index + 1) / \(manualSelection.count) 张…"
                 progress = 0.05 + 0.45 * Double(index + 1) / Double(manualSelection.count)
                 guard let data = try await item.loadTransferable(type: Data.self),
-                      let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                      let image = ScreenshotBatchStore.uprightImage(from: data) else {
                     throw SeamInputError.unreadableImage
                 }
                 images.append(image)
@@ -1130,7 +1129,7 @@ struct HomeView: View {
         await runPendingManualStitch()
     }
 
-    private func createSeam(_ images: [CGImage], keepFirstIfBroken: Bool = true, recording: Bool = false) async throws {
+    private func createSeam(_ images: [CGImage], keepFirstIfBroken: Bool = true, recording: Bool = false, presentPreview: Bool = true) async throws {
         stage = "识别重叠并拼接…"
         progress = 0.65
         // Align-off is a screenshot preference; recording frames
@@ -1163,7 +1162,12 @@ struct HomeView: View {
         seamDetail = seamed.shifts.map(String.init).joined(separator: " ")
         showSeamDetail = false
         progress = 1
-        previewRoute = SeamPreviewRoute(content: .seamed(uiImage, url, seamDetail))
+        // Open-auto-stitch must stay banner-only; popping the
+        // fullscreen preview on every foreground return hijacked
+        // whatever the user opened the app to do.
+        if presentPreview {
+            previewRoute = SeamPreviewRoute(content: .seamed(uiImage, url, seamDetail))
+        }
     }
 
     private func showError(_ error: Error) {
