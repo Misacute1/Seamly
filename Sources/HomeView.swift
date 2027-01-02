@@ -398,6 +398,46 @@ struct HomeView: View {
                                                                 Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
                                                        startPoint: .leading, endPoint: .trailing),
                                         lineWidth: 1))
+                                // Reorder in selection mode: the
+                                // store's move() had no UI at all,
+                                // so a batch shot bottom-up (or one
+                                // shot out of place) could only be
+                                // erased and re-shot. Long-press
+                                // already enters selection, so the
+                                // arrows live there instead of
+                                // fighting it with a drag gesture.
+                                if isSelecting {
+                                    HStack(spacing: 8) {
+                                        Button { batch.move(from: index, by: -1) } label: {
+                                            Image(systemName: "chevron.left")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .frame(width: 34, height: 30)
+                                        }
+                                        .disabled(index == 0)
+                                        .opacity(index == 0 ? 0.35 : 1)
+                                        .accessibilityLabel("第 \(index + 1) 张前移")
+                                        Button { batch.move(from: index, by: 1) } label: {
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .frame(width: 34, height: 30)
+                                        }
+                                        .disabled(index == batch.assets.count - 1)
+                                        .opacity(index == batch.assets.count - 1 ? 0.35 : 1)
+                                        .accessibilityLabel("第 \(index + 1) 张后移")
+                                    }
+                                    .foregroundStyle(LinearGradient(
+                                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                        startPoint: .leading, endPoint: .trailing))
+                                    .buttonStyle(.plain)
+                                    .glassEffect(.clear.interactive(), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(
+                                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                       startPoint: .leading, endPoint: .trailing),
+                                        lineWidth: 1))
+                                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                                }
                             }
                         }
                     }

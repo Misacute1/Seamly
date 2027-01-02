@@ -352,14 +352,25 @@ enum SeamEngine {
             let lowerBound = min(height, index == 0 ? shift
                 : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1)))
             if needsScan, let previousSignature, let currentSignature {
+                // Rail columns excluded from the seam scan too:
+                // compared at shifted y they mismatch everywhere
+                // except the rail's own blank bands, so the seam
+                // chased a rail gap and cut through content text
+                // (synthetic: content blank band 1000-1100, rail
+                // gap 850-950, seam landed 940 with rail columns
+                // included, 1010 in the content blank excluded).
+                let columns = fixedColumns(previousSignature,
+                                           currentSignature)
                 if collectedBars[index] == nil {
                     collectedBars[index] = fixedBars(previousSignature,
-                                                     currentSignature)
+                                                     currentSignature,
+                                                     columns: columns)
                 }
                 seams.append(optimalSeam(previousSignature, currentSignature,
                                          shift: shift, height: height,
                                          lowerBound: lowerBound,
-                                         bars: collectedBars[index] ?? (0, 0)))
+                                         bars: collectedBars[index] ?? (0, 0),
+                                         columns: columns))
             } else {
                 seams.append(max(lowerBound,
                                  midpointSeam(shift: shift, height: height)))
@@ -401,7 +412,8 @@ enum SeamEngine {
     private static func optimalSeam(_ a: Signature, _ b: Signature,
                                     shift: Int, height: Int,
                                     lowerBound: Int,
-                                    bars: (top: Int, bottom: Int) = (0, 0)) -> Int {
+                                    bars: (top: Int, bottom: Int) = (0, 0),
+                                    columns: (left: Int, right: Int) = (0, 0)) -> Int {
         let overlap = height - shift
         guard shift >= 0, overlap > 32 else {
             return max(lowerBound, midpointSeam(shift: shift, height: height))
@@ -445,13 +457,19 @@ enum SeamEngine {
         // during manual seam adjustment. Stride-2 sampling picks
         // the same band (synthetic check: seam within 2 rows).
         var rowDiff = [Double](repeating: 0, count: hi - lo)
-        let columns = stride(from: 0, to: a.width, by: 2)
-        let columnCount = (a.width + 1) / 2
+        // Sample only the content columns (see render): rail
+        // columns compared at shifted y add a mismatch floor
+        // everywhere except the rail's own blank bands.
+        var xLo = min(max(0, columns.left), a.width)
+        var xHi = max(xLo, a.width - max(0, columns.right))
+        if xHi - xLo < 16 { xLo = 0; xHi = a.width }
+        let sampledColumns = stride(from: xLo, to: xHi, by: 2)
+        let columnCount = max(1, (xHi - xLo + 1) / 2)
         for y in lo..<hi {
             let aRow = y * a.width
             let bRow = (y - shift) * b.width
             var total = 0
-            for x in columns {
+            for x in sampledColumns {
                 let ai = (aRow + x) * 3
                 let bi = (bRow + x) * 3
                 total += abs(Int(a.rgb[ai]) - Int(b.rgb[bi]))
@@ -515,7 +533,10 @@ enum SeamEngine {
 
     private static func estimateCandidates(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> ShiftCandidates {
         let height = a.height
-        let bars = fixedBars(a, b)
+        // Columns first: fixedBars must exclude the rail too
+        // (see below), so it needs the detection result.
+        let columns = fixedColumns(a, b)
+        let bars = fixedBars(a, b, columns: columns)
         // Recording DP is only as good as its candidate peaks. A weak
         // pass (best score > 6) may be missing the true peak that a
         // different chrome exclusion would find, so merge peaks from
@@ -544,7 +565,6 @@ enum SeamEngine {
         // variant; excluding the detected rail columns scored
         // 0.08 / 0.99). Detected once per pair, shared by every
         // variant pass below.
-        let columns = fixedColumns(a, b)
         var attemptCache: [String: ShiftCandidates] = [:]
         func attempt(_ bars: (top: Int, bottom: Int),
                      relaxed: Bool, bestEffort: Bool) -> ShiftCandidates {
@@ -1206,8 +1226,21 @@ enum SeamEngine {
     /// Detects fixed top/bottom bars: rows that are (nearly) identical at the
     /// same y in both screenshots. Brief differing runs (particles, clocks)
     /// inside a bar are tolerated; a sustained differing run ends the bar.
-    private static func fixedBars(_ a: Signature, _ b: Signature) -> (top: Int, bottom: Int) {
+    private static func fixedBars(_ a: Signature, _ b: Signature,
+                                  columns: (left: Int, right: Int) = (0, 0)) -> (top: Int, bottom: Int) {
         let height = a.height
+        // Exclude fixed side columns from the row mean: a rail
+        // identical at the same x dilutes every content row's
+        // diff (34 of 112 columns at zero), so light content
+        // rows under the header (mean diff 6) read as 4.2 —
+        // under the 5.0 bar threshold — and the detected top
+        // bar extended through content to the 26% cap, capping
+        // the reachable shift for no reason. Excluding the
+        // rail, the same rows read 6.0 and the bar stops at
+        // the real header.
+        var xLo = min(max(0, columns.left), a.width)
+        var xHi = max(xLo, a.width - max(0, columns.right))
+        if xHi - xLo < 16 { xLo = 0; xHi = a.width }
         var rowDiff = [Double](repeating: 0, count: height)
         for y in 0..<height {
             let row = y * a.width
@@ -1225,7 +1258,7 @@ enum SeamEngine {
             // bars 0...450): detected bars identical or within
             // 1 row of the full-width pass.
             var sampled = 0
-            for x in stride(from: 0, to: a.width, by: 2) {
+            for x in stride(from: xLo, to: xHi, by: 2) {
                 let ai = (row + x) * 3
                 total += abs(Int(a.rgb[ai]) - Int(b.rgb[ai]))
                     + abs(Int(a.rgb[ai + 1]) - Int(b.rgb[ai + 1]))
