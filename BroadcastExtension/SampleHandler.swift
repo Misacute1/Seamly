@@ -25,10 +25,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     static var appGroup: String { SeamlyAppGroup.identifier }
     /// Keep at most this many frames per recording.
     private static let maxFrames = 80
-    /// Minimum seconds between frame checks. Scrolling slowly, 0.9s
-    /// still lands each frame well under half a screen past the
-    /// previous one, which is the overlap range SeamEngine matches
-    /// reliably, while cutting render/encode work by a third vs 0.6s.
+    /// Minimum seconds between frame checks. 0.3s keeps each frame
+    /// well under half a screen past the previous one even on a
+    /// fast scroll, which is the overlap range SeamEngine matches
+    /// reliably; static frames are rejected by signature first.
     private static let minInterval: TimeInterval = 0.3
     /// Checks run this often for the first `earlyWindow` seconds. The
     /// very first buffer is often the broadcast picker still dismissing
@@ -39,8 +39,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// user has scrolled far.
     private static let earlyInterval: TimeInterval = 0.3
     private static let earlyWindow: TimeInterval = 2.0
-    /// Saved-frame width. 900 keeps text crisp in the stitched output
-    /// and renders/encodes ~30% cheaper than the previous 1080.
+    /// Saved-frame width cap. replayd already caps broadcast frames
+    /// at 1920 on the long edge (884 wide on a 1320x2868 phone), so
+    /// this never downscales a phone frame; it only guards larger
+    /// sources (iPad) against the extension memory budget.
     private static let frameWidth: CGFloat = 1320
     /// Hard stop so a forgotten recording does not fill the container.
     private static let maxDuration: TimeInterval = 300
@@ -269,10 +271,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// root so it survives session cleanup.
     private func writeHeartbeat(stage: String, frames: Int? = nil) {
         guard let container else { return }
+        // writeFailures is incremented on writeQueue under the lock;
+        // reading it unlocked here raced that increment.
+        pendingLock.lock()
+        let failures = writeFailures
+        pendingLock.unlock()
         let info: [String: Any] = [
             "stage": stage,
             "frames": frames ?? frameCount,
-            "writeFailures": writeFailures,
+            "writeFailures": failures,
             "rawFrameSize": rawFrameSize,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",

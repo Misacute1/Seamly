@@ -43,7 +43,11 @@ enum SeamlyAppGroup {
     /// container is picked -- identically on both sides, so the main
     /// app and the extension always land on the same group.
     private static func isWritable(_ container: URL) -> Bool {
-        let probe = container.appendingPathComponent(".seamly-group-probe")
+        // Per-process probe name: the app and the extension probe
+        // the same container, and a shared name let one side remove
+        // the file mid-write on the other and misjudge the group.
+        let probe = container.appendingPathComponent(
+            ".seamly-group-probe-\(ProcessInfo.processInfo.processIdentifier)")
         do {
             try FileManager.default.createDirectory(
                 at: container, withIntermediateDirectories: true)

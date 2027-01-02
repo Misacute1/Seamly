@@ -251,7 +251,7 @@ struct HomeView: View {
                                 Button {
                                     if let guardPress = longPressTapGuard,
                                        guardPress.id == asset.localIdentifier,
-                                       Date().timeIntervalSince(guardPress.at) < 30.0 {
+                                       Date().timeIntervalSince(guardPress.at) < 2.0 {
                                         longPressTapGuard = nil
                                     } else if isSelecting { toggleSelected(asset.localIdentifier) }
                                     else { previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails)) }
@@ -474,6 +474,12 @@ struct HomeView: View {
             HStack(alignment: .center, spacing: 14) {
                 BroadcastPickerButton()
                     .frame(width: 52, height: 52)
+                    .glassEffect(.clear.interactive(), in: .circle)
+                    .overlay(Circle().strokeBorder(
+                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.60),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.60)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.2))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("点左边按钮开始录屏").font(.seam(16))
                     Text("切到要拼的页面慢慢往下滚，滚完点顶部红条停止，再回到 Seamly 就自动拼成长图。")
@@ -683,7 +689,7 @@ struct HomeView: View {
 #if SEAMLY_PLUGIN
                     LabeledContent("当前版本", value: "2.3 插件版")
 #else
-                    LabeledContent("当前版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知")
+                    LabeledContent("当前版本", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
 #endif
                 }
                 .listRowBackground(Color.white.opacity(0.28))
@@ -709,6 +715,13 @@ struct HomeView: View {
                 Text("拼接完成").font(.seam(20))
                 Spacer()
                 Text(resultSize).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .glassEffect(.clear, in: .capsule)
+                    .overlay(Capsule().strokeBorder(
+                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                       startPoint: .leading, endPoint: .trailing),
+                        lineWidth: 1))
             }
             ZStack(alignment: .topTrailing) {
                 ScrollView(.vertical) {
@@ -869,10 +882,18 @@ struct HomeView: View {
         seamAdjustTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled, images.count >= 2 else { return }
-            let rendered = try? await Task.detached(priority: .userInitiated) {
-                try SeamEngine.render(images, shifts: shifts)
-            }.value
-            guard !Task.isCancelled, let rendered else { return }
+            let rendered: SeamResult
+            do {
+                rendered = try await Task.detached(priority: .userInitiated) {
+                    try SeamEngine.render(images, shifts: shifts)
+                }.value
+            } catch {
+                // Silent failure left the slider moving with no
+                // preview change and no explanation.
+                if !Task.isCancelled { showError(error) }
+                return
+            }
+            guard !Task.isCancelled else { return }
             let uiImage = UIImage(cgImage: rendered.image)
             guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else { return }
             // Overwrite the current result file: saving a fresh UUID
@@ -897,7 +918,14 @@ struct HomeView: View {
         ZStack {
             Color.black.opacity(0.14).ignoresSafeArea()
             VStack(spacing: 14) {
-                ProgressView(value: progress).frame(width: 180).tint(SeamStyle.blue)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                ProgressView(value: progress).frame(width: 180)
+                    .tint(Color(red: 0.92, green: 0.36, blue: 0.62))
                 Text(stage).font(.seam(15)).foregroundStyle(SeamStyle.ink)
                 Text("正在本机处理截图").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
             }

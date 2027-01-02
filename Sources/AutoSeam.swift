@@ -26,7 +26,10 @@ enum AutoSeamService {
             try SeamEngine.combine(images, align: align)
         }.value
         let uiImage = UIImage(cgImage: seamed.image)
-        let format = UserDefaults.standard.string(forKey: "outputFormatV2") ?? "PNG"
+        // Normalize: any non-JPG stored value must save PNG data
+        // under a .png name, not PNG bytes under a stray extension
+        // the history loader then cannot read back.
+        let format = UserDefaults.standard.string(forKey: "outputFormatV2") == "JPG" ? "JPG" : "PNG"
         guard let data = format == "JPG"
                 ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData()
         else { throw SeamInputError.renderFailed }

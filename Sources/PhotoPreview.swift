@@ -491,8 +491,11 @@ private final class PhotoViewport: UIScrollView {
     }
 
     func centerPhoto() {
-        let horizontal = max(0, (bounds.width - contentSize.width) / 2)
-        let vertical = max(0, (bounds.height - contentSize.height) / 2)
+        // Inset against the zoomed size: unzoomed contentSize left a
+        // short image pinned to the top-left while zoomed instead
+        // of centred.
+        let horizontal = max(0, (bounds.width - contentSize.width * zoomScale) / 2)
+        let vertical = max(0, (bounds.height - contentSize.height * zoomScale) / 2)
         contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
     }
 }

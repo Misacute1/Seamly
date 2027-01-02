@@ -10,9 +10,17 @@ struct SeamRecord: Identifiable, Equatable {
     var id: String { url.lastPathComponent }
     /// Precomputed once at load; formatting the date inside the
     /// search filter re-ran DateFormatter work for every record on
-    /// every keystroke / re-render.
-    var searchText: String {
-        "\(date.formatted(date: .abbreviated, time: .shortened)) \(width) × \(height)"
+    /// every keystroke / re-render. (Was a computed property, so
+    /// the formatting still ran on every filter pass.)
+    let searchText: String
+
+    init(url: URL, date: Date, bytes: Int, width: Int, height: Int) {
+        self.url = url
+        self.date = date
+        self.bytes = bytes
+        self.width = width
+        self.height = height
+        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(width) × \(height)"
     }
 }
 

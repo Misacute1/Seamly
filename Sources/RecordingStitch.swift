@@ -135,13 +135,23 @@ enum RecordingStitch {
     /// Load frames, drop static duplicates and dimension outliers, and cap
     /// the batch so the stitch stays inside the engine's output limit.
     static func loadFrames(_ session: PendingSession) throws -> [CGImage] {
-        var images: [CGImage] = []
-        var lastSignature: [UInt8] = []
+        // Pick the dominant frame size first: comparing against the
+        // first frame meant a landscape picker/transition frame (or
+        // rotating mid-recording) discarded every real portrait
+        // frame after it and stitched only the head.
+        var decoded: [CGImage] = []
         for url in session.frameURLs {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-            if let first = images.first,
-               image.width != first.width || image.height != first.height { continue }
+            decoded.append(image)
+        }
+        var sizeCounts: [String: Int] = [:]
+        for image in decoded { sizeCounts["\(image.width)x\(image.height)", default: 0] += 1 }
+        let dominant = sizeCounts.max(by: { $0.value < $1.value })?.key
+        var images: [CGImage] = []
+        var lastSignature: [UInt8] = []
+        for image in decoded {
+            if "\(image.width)x\(image.height)" != dominant { continue }
             let signature = signature(image)
             if !lastSignature.isEmpty, signature.count == lastSignature.count {
                 var total = 0

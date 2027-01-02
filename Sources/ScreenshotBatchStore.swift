@@ -120,6 +120,9 @@ final class ScreenshotBatchStore: ObservableObject {
     }
 
     func clear() {
+        // A refresh queued before the erase must not rerun after it
+        // and repopulate the panel with the next older batch.
+        refreshPending = false
         exclude(Set(assets.map(\.localIdentifier)))
         refreshGeneration += 1
         assets = []

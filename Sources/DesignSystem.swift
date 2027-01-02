@@ -173,7 +173,9 @@ struct SeamBackdrop: View {
                 Image(uiImage: customImage)
                     .resizable()
                     .scaledToFill()
-                    .scaleEffect(1.10)
+                    // Scale with the blur so heavy frost (40) does
+                    // not pull transparent edges into the corners.
+                    .scaleEffect(1.10 + blur / 160)
                     .blur(radius: blur)
                 Color.white.opacity(0.24)
             } else {

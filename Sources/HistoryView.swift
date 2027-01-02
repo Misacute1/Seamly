@@ -30,7 +30,8 @@ struct HistoryView: View {
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             HStack(spacing: 8) {
-                                Image(systemName: "magnifyingglass").foregroundStyle(SeamStyle.secondaryInk)
+                                Image(systemName: "magnifyingglass")
+                                    .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
                                 TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15))
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
@@ -59,7 +60,12 @@ struct HistoryView: View {
                                                 .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                                         }
                                         Spacer()
-                                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tertiaryInk)
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(SeamStyle.secondaryInk)
+                                            .frame(width: 28, height: 28)
+                                            .glassEffect(.clear, in: .circle)
+                                            .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
                                     }
                                     .padding(12)
                                     .contentShape(Rectangle())
@@ -114,6 +120,13 @@ struct HistoryView: View {
                 }
                 .buttonStyle(.plain)
                 Text("拼接历史").font(.seam(17)).foregroundStyle(SeamStyle.ink)
+                if !records.isEmpty {
+                    Text("\(records.count) 张")
+                        .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .glassEffect(.clear, in: .capsule)
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                }
                 Spacer()
                 if !records.isEmpty {
                     Button("清空", role: .destructive) { confirmClear = true }

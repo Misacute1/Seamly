@@ -61,8 +61,13 @@ enum SeamEngine {
             // A lone first frame whose best peak still scores badly is
             // the picker transition, not page content: drop it.
             var start = 0
+            // Only drop when the next pair is clean by comparison: a
+            // picker transition is followed by a good match, while a
+            // fast first scroll scores badly on every pair and
+            // dropping it loses the top of the page for nothing.
             if images.count > 2, let firstBest = allCandidates.first?.map(\.score).min(),
-               firstBest > 14 {
+               let secondBest = allCandidates.dropFirst().first?.map(\.score).min(),
+               firstBest > 14, secondBest < firstBest * 0.6 {
                 start = 1
             }
             if let sequence = sequenceShifts(Array(allCandidates[start...])) {
@@ -503,6 +508,15 @@ enum SeamEngine {
     /// any of this information.
     private static func sequenceShifts(_ candidates: [[(shift: Int, score: Double)]]) -> [Int]? {
         guard !candidates.isEmpty, candidates.allSatisfy({ !$0.isEmpty }) else { return nil }
+        // Soft-cap each pair's score contribution: a blurred /
+        // transition pair where every peak scores 18+ is nearly
+        // uninformative, yet uncapped it dominates the DP cost and
+        // forces continuity sacrifices on the clean pairs around
+        // it. Above 14 the score still counts, at quarter weight,
+        // so a genuinely separated peak keeps its advantage.
+        func capped(_ score: Double) -> Double {
+            score <= 14 ? score : 14 + (score - 14) * 0.25
+        }
         func continuity(_ shift: Int, _ prev: Int) -> Double {
             var term = 1.5 * abs(log(Double(shift + 40) / Double(prev + 40)))
             // Decelerating (incl. stopping at the tail) is natural;
@@ -519,7 +533,7 @@ enum SeamEngine {
         var costs: [Int: Double] = [:]
         for (prevIndex, prev) in candidates[0].enumerated() {
             for (index, candidate) in candidates[1].enumerated() {
-                costs[prevIndex * 64 + index] = prev.score + candidate.score
+                costs[prevIndex * 64 + index] = capped(prev.score) + capped(candidate.score)
                     + continuity(candidate.shift, prev.shift)
             }
         }
@@ -537,7 +551,7 @@ enum SeamEngine {
                             let accel = 0.9 * abs(
                                 log(Double(candidate.shift + 40) / Double(prev.shift + 40))
                                 - log(Double(prev.shift + 40) / Double(prevPrev.shift + 40)))
-                            let cost = base + candidate.score
+                            let cost = base + capped(candidate.score)
                                 + continuity(candidate.shift, prev.shift)
                                 + min(accel, 2.5)
                             if cost < bestCost {
