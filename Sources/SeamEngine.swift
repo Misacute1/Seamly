@@ -532,12 +532,25 @@ enum SeamEngine {
         // chain had just computed). Each pass is a full coarse
         // scan, so memoise per (bars, relaxed, bestEffort) for
         // this pair; results are identical, just not recomputed.
+        // Fixed side columns (iPad sidebar, landscape nav rail,
+        // split-view panel): identical at the same x in both
+        // shots while content scrolls beside them. Top/bottom
+        // bar exclusion cannot help — the rail rows sit inside
+        // every scoring band and are compared at shifted y, so
+        // they mismatch at the true shift exactly like polluting
+        // chrome (synthetic 112-wide signature, 34-column rail,
+        // shift 600: true peak scored 6.94 with matched detail
+        // 0.76, failing the detail-aligned gate on every bar
+        // variant; excluding the detected rail columns scored
+        // 0.08 / 0.99). Detected once per pair, shared by every
+        // variant pass below.
+        let columns = fixedColumns(a, b)
         var attemptCache: [String: ShiftCandidates] = [:]
         func attempt(_ bars: (top: Int, bottom: Int),
                      relaxed: Bool, bestEffort: Bool) -> ShiftCandidates {
             let key = "\(bars.top),\(bars.bottom),\(relaxed),\(bestEffort)"
             if let cached = attemptCache[key] { return cached }
-            let result = attemptShift(a, b, bars: bars,
+            let result = attemptShift(a, b, bars: bars, columns: columns,
                                       relaxed: relaxed, bestEffort: bestEffort)
             attemptCache[key] = result
             return result
@@ -860,6 +873,7 @@ enum SeamEngine {
 
     private static func attemptShift(_ a: Signature, _ b: Signature,
                                      bars: (top: Int, bottom: Int),
+                                     columns: (left: Int, right: Int) = (0, 0),
                                      relaxed: Bool = false,
                                      bestEffort: Bool = false) -> ShiftCandidates {
         let height = a.height
@@ -895,7 +909,7 @@ enum SeamEngine {
         let sameStep = height <= 3200 ? 2 : max(2, height / 700)
         let coarseStep = height <= 3200 ? 4 : max(4, height / 350)
         let refinedStep = height <= 3200 ? 1 : max(1, height / 1400)
-        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: sameStep, detail: false)?.value
+        let sameScore = score(a, b, shift: 0, bars: bars, columns: columns, rowStep: sameStep, detail: false)?.value
         if let sameScore, sameScore < 0.8, !bestEffort {
             return ShiftCandidates(shift: 0, peaks: [(0, sameScore)])
         }
@@ -915,7 +929,7 @@ enum SeamEngine {
         var coarse: [(score: Double, shift: Int)] = []
         coarse.reserveCapacity((maxShift - minShift) / 2 + 1)
         for shift in stride(from: minShift, through: maxShift, by: 2) {
-            if let result = score(a, b, shift: shift, bars: bars, rowStep: coarseStep, columnStep: 2, detail: false) {
+            if let result = score(a, b, shift: shift, bars: bars, columns: columns, rowStep: coarseStep, columnStep: 2, detail: false) {
                 coarse.append((result.value
                     + evidencePenalty(bandHeight: result.bandHeight), shift))
             }
@@ -948,7 +962,7 @@ enum SeamEngine {
         // re-scores instead of 144.
         for seed in seeds {
             for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
-                if let result = score(a, b, shift: shift, bars: bars, rowStep: refinedStep, detail: false) {
+                if let result = score(a, b, shift: shift, bars: bars, columns: columns, rowStep: refinedStep, detail: false) {
                     refined.append((result.value
                         + evidencePenalty(bandHeight: result.bandHeight), shift))
                 }
@@ -959,7 +973,7 @@ enum SeamEngine {
         var detailCache: [Int: (detailRatio: Double, matched: Double)] = [:]
         func detail(for shift: Int) -> (detailRatio: Double, matched: Double) {
             if let cached = detailCache[shift] { return cached }
-            let result = score(a, b, shift: shift, bars: bars, rowStep: refinedStep)
+            let result = score(a, b, shift: shift, bars: bars, columns: columns, rowStep: refinedStep)
             let value = (detailRatio: result?.detailRatio ?? 0,
                          matched: result?.matchedDetailRatio ?? 0)
             detailCache[shift] = value
@@ -1275,6 +1289,91 @@ enum SeamEngine {
                 bottomFound ? min(Int(Double(height) * 0.18), bottom + margin) : 0)
     }
 
+    /// Detects fixed left/right columns: columns that are
+    /// (nearly) identical at the same x in both screenshots —
+    /// a sidebar / nav rail / split-view panel beside scrolling
+    /// content. Mirror of fixedBars rotated 90 degrees: the
+    /// column must start at the edge, brief differing runs
+    /// (a badge, a clock) are tolerated, a sustained differing
+    /// run ends it. Only a substantial rail counts (>= ~8% of
+    /// the signature width): ordinary white margins detect as
+    /// a few identical columns too, and excluding those would
+    /// shift every score for no benefit, so below the floor
+    /// the pair scores exactly as before.
+    private static func fixedColumns(_ a: Signature, _ b: Signature) -> (left: Int, right: Int) {
+        let width = a.width
+        let height = a.height
+        guard width >= 32, height > 0 else { return (0, 0) }
+        var columnDiff = [Double](repeating: 0, count: width)
+        // Sample rows: a rail is identical down its whole
+        // height, content columns differ on most rows; every
+        // fourth row separates them (synthetic rail cases:
+        // rail columns 0.0, first content columns 55+).
+        let rowStep = max(1, height / 720)
+        var sampledRows = 0
+        for y in stride(from: 0, to: height, by: rowStep) {
+            let row = y * width
+            for x in 0..<width {
+                let i = (row + x) * 3
+                columnDiff[x] += Double(abs(Int(a.rgb[i]) - Int(b.rgb[i]))
+                    + abs(Int(a.rgb[i + 1]) - Int(b.rgb[i + 1]))
+                    + abs(Int(a.rgb[i + 2]) - Int(b.rgb[i + 2])))
+            }
+            sampledRows += 1
+        }
+        for x in 0..<width {
+            columnDiff[x] /= Double(max(1, sampledRows) * 3)
+        }
+        // Smooth over ~5 columns so one differing icon column
+        // does not break the rail.
+        var smoothed = [Double](repeating: 0, count: width)
+        for x in 0..<width {
+            let lo = max(0, x - 2), hi = min(width, x + 3)
+            smoothed[x] = columnDiff[lo..<hi].reduce(0, +) / Double(hi - lo)
+        }
+        let cap = Int(Double(width) * 0.35)
+        let badLimit = max(3, width / 32)
+        var left = 0
+        var leftFound = false
+        var bad = 0
+        for x in 0..<cap {
+            if smoothed[x] < 5.0 {
+                left = x + 1
+                leftFound = true
+                bad = 0
+            } else {
+                bad += 1
+                if bad > badLimit { break }
+            }
+        }
+        var right = 0
+        var rightFound = false
+        bad = 0
+        for x in stride(from: width - 1, through: width - cap, by: -1) {
+            if smoothed[x] < 5.0 {
+                right = width - x
+                rightFound = true
+                bad = 0
+            } else {
+                bad += 1
+                if bad > badLimit { break }
+            }
+        }
+        let margin = max(2, width / 56)
+        let floor = max(6, width / 14)
+        var resultLeft = leftFound ? min(cap, left + margin) : 0
+        var resultRight = rightFound ? min(cap, right + margin) : 0
+        if resultLeft < floor { resultLeft = 0 }
+        if resultRight < floor { resultRight = 0 }
+        // Never score a sliver: identical/static pairs detect
+        // both caps, and the middle must stay wide enough to
+        // carry detail evidence.
+        if width - resultLeft - resultRight < width / 3 {
+            return (0, 0)
+        }
+        return (resultLeft, resultRight)
+    }
+
     struct Signature {
         /// Interleaved RGB, 3 bytes per sample pixel. Colour separates
         /// repeated list rows whose avatars/icons differ only in hue —
@@ -1341,7 +1440,9 @@ enum SeamEngine {
     }
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int,
-                              bars: (top: Int, bottom: Int), rowStep: Int,
+                              bars: (top: Int, bottom: Int),
+                              columns: (left: Int, right: Int) = (0, 0),
+                              rowStep: Int,
                               columnStep: Int = 1, detail: Bool = true) -> MatchScore? {
         let height = a.height
         let overlap = height - shift
@@ -1351,6 +1452,12 @@ enum SeamEngine {
         let lo = bars.top
         let hi = min(overlap, height - bars.bottom, height - bars.bottom - shift)
         guard hi - lo >= max(48, height / 32) else { return nil }
+        // Fixed side columns are excluded like fixed bars: rail
+        // rows compared at shifted y mismatch at the true shift
+        // and pollute the score (see fixedColumns).
+        let xLo = min(max(0, columns.left), a.width)
+        let xHi = max(xLo, a.width - max(0, columns.right))
+        guard xHi - xLo >= 16 else { return nil }
         // Integer form of the same score (exact algebra, no per-pixel
         // Double math or bounds checks): with e = min(edge, 64),
         // value = sum((10*tone + 7*gradient) * (16 + e)) / (10 * sum(16 + e)).
@@ -1368,7 +1475,7 @@ enum SeamEngine {
             for y in stride(from: lo, to: hi, by: rowStep) {
                 let aRow = (y + shift) * a.width
                 let bRow = y * b.width
-                for x in stride(from: 0, to: a.width, by: columnStep) {
+                for x in stride(from: xLo, to: xHi, by: columnStep) {
                     let ai = aRow + x
                     let bi = bRow + x
                     let aEdge = Int(aEdges[ai])

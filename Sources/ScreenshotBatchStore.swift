@@ -25,7 +25,12 @@ final class ScreenshotBatchStore: ObservableObject {
     }()
 
     var dateRange: String {
-        guard let first = assets.first?.creationDate, let last = assets.last?.creationDate else { return "" }
+        // Min/max, not first/last: the batch can be reordered
+        // with move(), after which first/last are whatever the
+        // user dragged to the ends and the label read backwards
+        // ("今天 00:01–23:59") or named the wrong day entirely.
+        let dates = assets.compactMap(\.creationDate)
+        guard let first = dates.min(), let last = dates.max() else { return "" }
         // DateFormatter creation is expensive and dateRange is read
         // on every HomeView render; reuse one instance.
         let formatter = Self.timeFormatter

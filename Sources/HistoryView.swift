@@ -413,7 +413,12 @@ private struct HistoryDetailView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             ZoomablePhotoPreview(image: image,
-                                 title: "拼接长图", failed: decodeFailed, onClose: onClose,
+                                 // Date + dimensions, not a generic
+                                 // label: with several long images
+                                 // in history the detail title said
+                                 // nothing about which one is open.
+                                 title: "\(record.date.formatted(date: .abbreviated, time: .shortened)) · \(record.width)×\(record.height)",
+                                 failed: decodeFailed, onClose: onClose,
                                  chromeVisible: $chromeVisible)
             // Clear liquid-glass capsules, same as the result preview
             // toolbar. No dark/black capsule background. Tied to the
