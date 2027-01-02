@@ -74,13 +74,25 @@ enum SeamHistory {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
         return urls.compactMap { url in
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            // Only our own outputs: stray files in the folder (a
+            // renamed image, a partial download) otherwise showed
+            // up as history records the detail view could not open.
+            guard ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased()),
+                  let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            var width = props[kCGImagePropertyPixelWidth] as? Int ?? 0
+            var height = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+            // EXIF orientations 5-8 transpose the image: pixel
+            // dims are stored unrotated, so a rotated legacy record
+            // displayed swapped dimensions and lost its 长图 badge.
+            if let orientation = props[kCGImagePropertyOrientation] as? Int,
+               (5...8).contains(orientation) {
+                swap(&width, &height)
+            }
             return SeamRecord(url: url, date: values?.contentModificationDate ?? .distantPast,
                                   bytes: values?.fileSize ?? 0,
-                                  width: props[kCGImagePropertyPixelWidth] as? Int ?? 0,
-                                  height: props[kCGImagePropertyPixelHeight] as? Int ?? 0)
+                                  width: width, height: height)
         }.sorted { $0.date > $1.date }
     }
 

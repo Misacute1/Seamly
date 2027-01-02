@@ -275,9 +275,12 @@ struct SeamBackdrop: View {
                             .font(.system(size: CGFloat(8 + (i * 7) % 14)))
                             .foregroundStyle(Color(red: 0.96, green: 0.55, blue: 0.78)
                                 .opacity(0.18 + Double(i % 4) * 0.06))
+                            // Inset from the edges: i=0 landed at
+                            // (0,0) and i=8 at 96% width, so those
+                            // sparkles were clipped half off-screen.
                             .position(
-                                x: geo.size.width * CGFloat((i * 37) % 100) / 100,
-                                y: geo.size.height * CGFloat((i * 61) % 100) / 100)
+                                x: geo.size.width * (0.06 + 0.88 * CGFloat((i * 37) % 100) / 100),
+                                y: geo.size.height * (0.05 + 0.90 * CGFloat((i * 61) % 100) / 100))
                     }
                 }
             }

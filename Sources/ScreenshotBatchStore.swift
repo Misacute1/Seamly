@@ -22,6 +22,14 @@ final class ScreenshotBatchStore: ObservableObject {
         // DateFormatter creation is expensive and dateRange is read
         // on every HomeView render; reuse one instance.
         let formatter = Self.timeFormatter
+        // A burst crossing midnight labelled both ends with the
+        // last shot's day ("今天 23:59–00:01" reads backwards).
+        if !Calendar.current.isDate(first, inSameDayAs: last) {
+            let dayFormatter = DateFormatter()
+            dayFormatter.locale = Locale(identifier: "zh_Hans")
+            dayFormatter.dateFormat = "M月d日 HH:mm"
+            return "\(dayFormatter.string(from: first))–\(dayFormatter.string(from: last)) · 尺寸一致"
+        }
         let day = Calendar.current.isDateInToday(last) ? "今天" : Calendar.current.isDateInYesterday(last) ? "昨天" : "近期"
         return "\(day) \(formatter.string(from: first))–\(formatter.string(from: last)) · 尺寸一致"
     }

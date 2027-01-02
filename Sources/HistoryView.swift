@@ -151,6 +151,7 @@ struct HistoryView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("\(record.date.formatted(date: .abbreviated, time: .shortened))，\(record.width) × \(record.height)")
                                 .seamCard(radius: 20)
                                 .contextMenu {
                                     Button(role: .destructive) {

@@ -505,8 +505,19 @@ enum SeamEngine {
                 if let best = merged.map(\.score).min(), best <= 1.5 { break }
             }
             merged.sort { $0.score < $1.score }
-            return ShiftCandidates(shift: base.shift,
-                                   peaks: Array(merged.prefix(16)))
+            var peaks = Array(merged.prefix(16))
+            // The greedy shift must stay a DP candidate (same guard
+            // as attemptShift): sixteen lower-scoring variant alias
+            // peaks could push it out of the prefix, and DP then
+            // chose among aliases only (simulated: base peak at
+            // score 7 dropped behind 16 variant peaks at 1.0-2.5).
+            if let shift = base.shift,
+               !peaks.contains(where: { $0.shift == shift }),
+               let own = merged.first(where: { $0.shift == shift }) {
+                peaks[peaks.count - 1] = own
+                peaks.sort { $0.score < $1.score }
+            }
+            return ShiftCandidates(shift: base.shift, peaks: peaks)
         }
         let first = attempt(bars, relaxed: relaxed, bestEffort: bestEffort)
         if first.shift != nil { return mergedWeak(first, baseBars: bars) }

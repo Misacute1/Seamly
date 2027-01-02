@@ -120,6 +120,22 @@ private struct ScreenshotPage: View {
                 PhotoScrollView(image: displayed, fillScreen: true, onZoomChanged: onZoomChanged, onSingleTap: onSingleTap)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea(.all)
+                if failed, image == nil {
+                    // Original failed but a thumbnail is showing:
+                    // the retry UI below was unreachable, so the
+                    // page stayed low-res with no way to retry.
+                    VStack {
+                        Spacer()
+                        Button("原图读取失败，点此重试") { retry += 1 }
+                            .font(.seam(14))
+                            .foregroundStyle(.black.opacity(0.88))
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .glassEffect(.clear.interactive(), in: Capsule())
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 1))
+                            .buttonStyle(.plain)
+                            .padding(.bottom, 140)
+                    }
+                }
             } else if failed {
                 // No retry meant swiping away and back was the only
                 // way to re-read a transient Photos failure.
