@@ -312,6 +312,12 @@ enum SeamEngine {
         let value: Double
         let detailRatio: Double
         let bandHeight: Int
+        /// Fraction of detail samples (edge in either frame) whose
+        /// per-pixel difference is small. A true peak aligns nearly
+        /// every text/icon edge; an alias peak on a white-dominant
+        /// periodic list scores low overall (white matches white)
+        /// while a fifth of its detail samples disagree outright.
+        let matchedDetailRatio: Double
     }
 
     /// One pair's distinct candidate peaks, best score first. Recording
@@ -449,11 +455,12 @@ enum SeamEngine {
             if seeds.count == 16 { break }
         }
 
-        var refined: [(score: Double, shift: Int, detailRatio: Double)] = []
+        var refined: [(score: Double, shift: Int, detailRatio: Double, matched: Double)] = []
         for seed in seeds {
             for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
                 if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
-                    refined.append((result.value, shift, result.detailRatio))
+                    refined.append((result.value, shift, result.detailRatio,
+                                    result.matchedDetailRatio))
                 }
             }
         }
@@ -502,16 +509,31 @@ enum SeamEngine {
         let second = refined.first(where: { abs($0.shift - best.shift) >= peakSeparation })?.score
             ?? .greatestFiniteMagnitude
         let margin = second - best.score
-        let reliable = (best.score < 9.0 && best.detailRatio > 0.012
+        // A low overall score alone is not proof on white-dominant
+        // periodic lists: when the true shift is beyond the
+        // reachable range (scroll step too large for the chrome
+        // exclusion) or the shots are unrelated, an alias peak one
+        // row-period away scores 3-4 with a clear margin, because
+        // white matches white. Its detail samples still disagree
+        // ~20% of the time, while a true peak aligns ~all of them
+        // (synthetic regression: alias/unrelated matched ratio
+        // 0.76-0.82, true peaks 0.99+ even at JPEG q40; a pair
+        // with a changed block scores >4.5 overall, so gating
+        // only sub-4.5 peaks leaves those untouched). Rejecting
+        // the alias also lets the bar-variant retries run, which
+        // found the true peak in the large-step case.
+        let detailAligned = best.score >= 4.5 || best.matched >= 0.88
+        let reliable = detailAligned
+            && ((best.score < 9.0 && best.detailRatio > 0.012
                         && (margin > 2.2 || second > best.score * 1.35 + 0.8))
             || (best.score < 4.5 && best.detailRatio > 0.008 && margin > 1.0)
             || (relaxed && best.score < 7.0 && best.detailRatio > 0.01
-                && margin > 0.8)
+                && margin > 0.8 && best.matched >= 0.85)
             // JPEG screenshots score higher at the true peak (measured
             // 9.1) while false peaks sit at 26+; a huge separation is
             // reliable even above the absolute score bar.
             || (best.score < 12.0 && best.detailRatio > 0.012
-                && second > best.score * 1.8)
+                && second > best.score * 1.8))
         if reliable { return ShiftCandidates(shift: best.shift, peaks: peaks) }
         // Recording sequence: frames are known consecutive scroll steps,
         // so the best-scoring peak is the shift even when repeated rows
@@ -772,6 +794,7 @@ enum SeamEngine {
         var total: Int64 = 0
         var weightSum: Int64 = 0
         var detail = 0
+        var matchedDetail = 0
         var samples = 0
         a.rgb.withUnsafeBufferPointer { aRGB in
         b.rgb.withUnsafeBufferPointer { bRGB in
@@ -786,7 +809,6 @@ enum SeamEngine {
                     let aEdge = Int(aEdges[ai])
                     let bEdge = Int(bEdges[bi])
                     let edge = max(aEdge, bEdge)
-                    if edge > 16 { detail += 1 }
                     samples += 1
                     let weight = Int64(16 + min(edge, 64))
                     // Mean per-channel difference: hue-only differences
@@ -796,6 +818,12 @@ enum SeamEngine {
                         + abs(Int(aRGB[ai * 3 + 2]) - Int(bRGB[bi * 3 + 2]))
                     let tone = min(48, channelDiff / 3)
                     let gradient = min(48, abs(aEdge - bEdge))
+                    if edge > 16 {
+                        detail += 1
+                        // Per-pixel value (10*tone + 7*gradient)/10 < 6:
+                        // this detail sample actually aligns.
+                        if 10 * tone + 7 * gradient < 60 { matchedDetail += 1 }
+                    }
                     total += Int64(10 * tone + 7 * gradient) * weight
                     weightSum += weight
                 }
@@ -804,6 +832,8 @@ enum SeamEngine {
         guard weightSum > 0, samples > 0 else { return nil }
         return MatchScore(value: Double(total) / (10.0 * Double(weightSum)),
                           detailRatio: Double(detail) / Double(samples),
-                          bandHeight: hi - lo)
+                          bandHeight: hi - lo,
+                          matchedDetailRatio: detail > 0
+                              ? Double(matchedDetail) / Double(detail) : 0)
     }
 }

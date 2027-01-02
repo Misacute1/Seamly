@@ -124,6 +124,11 @@ struct HomeView: View {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        SeamBackgroundStore.save(data) {
                         customBackgroundRevision += 1
+                    } else if backgroundPickerItem?.itemIdentifier == item.itemIdentifier {
+                        // Silent failure looked like the picker did
+                        // nothing at all.
+                        alertTitle = "背景没保存上"
+                        alertText = "这张图片读取或保存失败，换一张试试。"
                     }
                     // Only clear our own pick: a second pick made while
                     // the first was loading must not be wiped by it.
@@ -742,6 +747,10 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("拼接完成").font(.seam(20))
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .leading, endPoint: .trailing))
                 Spacer()
                 Text(resultSize).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     .padding(.horizontal, 10).padding(.vertical, 5)
@@ -1197,7 +1206,13 @@ private struct GlassActionLabel: View {
         .frame(maxWidth: .infinity, minHeight: 50)
         .glassEffect(.clear.interactive(), in: .capsule)
         .contentShape(Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+        // Same 粉紫 gradient rim as the tiles/floating button;
+        // plain white read flat next to them.
+        .overlay(Capsule().strokeBorder(
+            LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                    Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                           startPoint: .leading, endPoint: .trailing),
+            lineWidth: 1))
     }
 }
 

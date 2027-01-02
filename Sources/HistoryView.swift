@@ -78,7 +78,12 @@ struct HistoryView: View {
                                 .seamCard(radius: 20)
                                 .contextMenu {
                                     Button(role: .destructive) {
-                                        try? SeamHistory.delete(record); records = SeamHistory.load()
+                                        do {
+                                            try SeamHistory.delete(record)
+                                        } catch {
+                                            statusText = "这张没删掉：\(error.localizedDescription)"
+                                        }
+                                        records = SeamHistory.load()
                                     } label: { Label("删除", systemImage: "trash") }
                                 }
                             }
@@ -160,8 +165,12 @@ struct HistoryView: View {
         } message: { Text(statusText ?? "") }
         .confirmationDialog("清空所有拼接记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空记录", role: .destructive) {
-                for record in records { try? SeamHistory.delete(record) }
+                var failed = 0
+                for record in records {
+                    do { try SeamHistory.delete(record) } catch { failed += 1 }
+                }
                 records = SeamHistory.load()
+                if failed > 0 { statusText = "有 \(failed) 张没删掉，还在列表里。" }
             }
             Button("取消", role: .cancel) {}
         }

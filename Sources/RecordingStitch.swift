@@ -101,7 +101,17 @@ enum RecordingStitch {
     /// requiring finished==true alone meant those recordings silently
     /// never came back.
     static func pendingSession() -> PendingSession? {
-        for session in sessions() {
+        let all = sessions()
+        // Newest session still fresh/unfinished: it is the recording
+        // the user just stopped (finished flag may land a beat
+        // later) or one still running. Falling through to an older
+        // finished session stitched that instead and ended the
+        // foreground poll before the new recording was ready.
+        if let newest = all.first, !newest.finished,
+           Date().timeIntervalSince(newest.modified) <= 20 {
+            return nil
+        }
+        for session in all {
             let stale = Date().timeIntervalSince(session.modified) > 20
             guard session.finished || stale else { continue }
             if session.frames.count >= 2 {
@@ -171,7 +181,10 @@ enum RecordingStitch {
                 }
                 if Double(total) / Double(signature.count) < 1.2 { continue }
             }
-            lastSignature = signature
+            // An empty signature (render failure) must not replace
+            // the last good one, or every following frame skips the
+            // duplicate check and static frames pile up.
+            if !signature.isEmpty { lastSignature = signature }
             images.append(image)
         }
         guard images.count >= 2 else { throw SeamInputError.notEnoughImages }

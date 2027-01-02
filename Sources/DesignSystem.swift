@@ -52,7 +52,12 @@ enum SeamBackgroundStore {
         // onto black instead of the white canvas it sits on.
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: target, format: format)
-        let resized = renderer.image { _ in
+        let resized = renderer.image { context in
+            // Opaque renderer starts black; without this fill a
+            // transparent PNG background came out black, not the
+            // white canvas the comment above promises.
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: target))
             image.draw(in: CGRect(origin: .zero, size: target))
         }
         guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { return false }
@@ -91,7 +96,10 @@ struct SeamCard: ViewModifier {
                     lineWidth: 1)
                 .allowsHitTesting(false)
             }
-            .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+            // 粉紫-tinted shadow instead of neutral black, so the
+            // glass cards sit in the pink/lavender backdrop light.
+            .shadow(color: Color(red: 0.72, green: 0.42, blue: 0.78).opacity(0.16),
+                    radius: 14, x: 0, y: 5)
     }
 }
 

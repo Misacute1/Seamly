@@ -213,7 +213,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
 
             frameCount += 1
-            lastSignature = signature
+            // Keep the last good signature if this render failed
+            // (empty): clearing it disabled the static check and
+            // every following buffer saved a duplicate frame.
+            if !signature.isEmpty { lastSignature = signature }
             let index = frameCount
             let url = dir.appendingPathComponent(
                 String(format: "frame-%04d.jpg", index))

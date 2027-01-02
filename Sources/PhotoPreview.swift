@@ -111,6 +111,7 @@ private struct ScreenshotPage: View {
     let onZoomChanged: (Bool) -> Void
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var retry = 0
 
     var body: some View {
         ZStack {
@@ -120,14 +121,26 @@ private struct ScreenshotPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea(.all)
             } else if failed {
-                ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
-                    .foregroundStyle(.white)
+                // No retry meant swiping away and back was the only
+                // way to re-read a transient Photos failure.
+                VStack(spacing: 16) {
+                    ContentUnavailableView("图片读取失败", systemImage: "photo.badge.exclamationmark")
+                        .foregroundStyle(.white)
+                    Button("重试") { retry += 1 }
+                        .font(.seam(15))
+                        .foregroundStyle(.black.opacity(0.88))
+                        .padding(.horizontal, 22).padding(.vertical, 11)
+                        .glassEffect(.clear.interactive(), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 1))
+                        .buttonStyle(.plain)
+                }
             } else {
                 ProgressView().tint(.white)
             }
         }
-        .task(id: active) {
+        .task(id: "\(active)-\(retry)") {
             guard active else { image = nil; failed = false; return }
+            failed = false
             do {
                 let original = try await ScreenshotBatchStore.originalImage(for: asset)
                 guard !Task.isCancelled else { return }
