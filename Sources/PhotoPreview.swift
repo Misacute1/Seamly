@@ -463,6 +463,11 @@ private final class PhotoViewport: UIScrollView {
     let photo = UIImageView()
     var displayedImage: UIImage?
     private var fittedBounds: CGSize = .zero
+    /// Zoom/position captured when the image is swapped for a
+    /// same-aspect one (thumbnail -> original in the screenshot
+    /// preview): refitting from scratch dropped the user's zoom
+    /// and reading spot the moment the original landed.
+    private var pendingRestore: (zoom: CGFloat, fractionX: CGFloat, fractionY: CGFloat)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -481,6 +486,23 @@ private final class PhotoViewport: UIScrollView {
 
     func setImage(_ image: UIImage) {
         guard displayedImage !== image else { return }
+        if let old = displayedImage, fittedBounds != .zero,
+           contentSize.width > 0, contentSize.height > 0,
+           old.size.width > 0, old.size.height > 0,
+           image.size.width > 0, image.size.height > 0 {
+            let oldAspect = old.size.width / old.size.height
+            let newAspect = image.size.width / image.size.height
+            // Same picture at a different resolution (thumbnail
+            // 360x780 vs original 1320x2868 aspects differ ~0.3%
+            // from rounding): keep zoom and position. A genuinely
+            // different image still starts fresh.
+            if abs(oldAspect - newAspect) / oldAspect < 0.02 {
+                pendingRestore = (
+                    zoom: zoomScale,
+                    fractionX: (contentOffset.x + contentInset.left) / contentSize.width,
+                    fractionY: (contentOffset.y + contentInset.top) / contentSize.height)
+            }
+        }
         displayedImage = image
         photo.image = image
         fittedBounds = .zero
@@ -494,12 +516,15 @@ private final class PhotoViewport: UIScrollView {
         // Bounds changes (rotation, split view) used to reset zoom
         // and jump back to the top of the long image, losing the
         // reading position. Preserve both proportionally.
-        let hadFitted = fittedBounds != .zero && contentSize.height > 0
-        let oldZoom = zoomScale
-        let oldFraction = hadFitted
-            ? (contentOffset.y + contentInset.top) / max(contentSize.height, 1) : 0
-        let oldFractionX = hadFitted
-            ? (contentOffset.x + contentInset.left) / max(contentSize.width, 1) : 0
+        let restore = pendingRestore
+        pendingRestore = nil
+        let hadFitted = (fittedBounds != .zero && contentSize.height > 0)
+            || restore != nil
+        let oldZoom = restore?.zoom ?? zoomScale
+        let oldFraction = restore?.fractionY ?? (hadFitted
+            ? (contentOffset.y + contentInset.top) / max(contentSize.height, 1) : 0)
+        let oldFractionX = restore?.fractionX ?? (hadFitted
+            ? (contentOffset.x + contentInset.left) / max(contentSize.width, 1) : 0)
         fittedBounds = bounds.size
         setZoomScale(1, animated: false)
         contentInset = .zero

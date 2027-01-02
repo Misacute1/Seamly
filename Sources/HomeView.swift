@@ -43,7 +43,14 @@ struct HomeView: View {
     // Long-press selects on press; the Button action still fires on release.
     // Remember that press so its release tap is swallowed instead of toggling off.
     @State private var longPressTapGuard: (id: String, at: Date)?
-    private enum LastAction { case batch, manual }
+    /// Carries the exact inputs that failed: retry used to re-read
+    /// the current batch/selection, so a refresh or re-pick between
+    /// failure and tapping 重试 silently stitched a different set
+    /// of screenshots than the one that failed.
+    private enum LastAction {
+        case batch([PHAsset])
+        case manual([PhotosPickerItem])
+    }
     @AppStorage("autoAlign") private var alignAutomatically = true
     @AppStorage("outputFormatV2") private var outputType = "PNG"
     @AppStorage("autoStitchOnOpenV2") private var autoStitchOnOpen = false
@@ -120,7 +127,13 @@ struct HomeView: View {
                 if lastAction != nil && alertTitle == "拼接遇到问题" {
                     Button("重试") {
                         alertText = nil
-                        Task { if lastAction == .batch { await stitchRecentBatch() } else { await stitchManualSelection() } }
+                        Task {
+                            switch lastAction {
+                            case .batch(let assets): await stitchRecentBatch(snapshot: assets)
+                            case .manual(let items): await stitchManualSelection(items: items)
+                            case nil: break
+                            }
+                        }
                     }
                 }
                 Button("好", role: .cancel) { alertText = nil }
@@ -1261,7 +1274,7 @@ struct HomeView: View {
         // ran a concurrent stitch, then cleared the first job's
         // isWorking flag on exit.
         guard !isWorking else { return }
-        lastAction = .batch
+        lastAction = .batch(snapshot ?? batch.assets)
         isWorking = true
         progress = 0.05
         stage = "读取最近截图…"
@@ -1299,18 +1312,19 @@ struct HomeView: View {
 #endif
     }
 
-    private func stitchManualSelection() async {
-        guard !isWorking, manualSelection.count >= 2 else { return }
-        lastAction = .manual
+    private func stitchManualSelection(items: [PhotosPickerItem]? = nil) async {
+        let items = items ?? manualSelection
+        guard !isWorking, items.count >= 2 else { return }
+        lastAction = .manual(items)
         isWorking = true
         progress = 0.05
         stage = "读取所选截图…"
         defer { isWorking = false }
         do {
             var images: [CGImage] = []
-            for (index, item) in manualSelection.enumerated() {
-                stage = "读取第 \(index + 1) / \(manualSelection.count) 张…"
-                progress = 0.05 + 0.45 * Double(index + 1) / Double(manualSelection.count)
+            for (index, item) in items.enumerated() {
+                stage = "读取第 \(index + 1) / \(items.count) 张…"
+                progress = 0.05 + 0.45 * Double(index + 1) / Double(items.count)
                 guard let data = try await item.loadTransferable(type: Data.self),
                       let image = ScreenshotBatchStore.uprightImage(from: data) else {
                     throw SeamInputError.unreadableImage

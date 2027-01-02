@@ -261,8 +261,8 @@ enum SeamEngine {
         // line or a translucent fixed bar and leave a ghost slice.
         var seams: [Int] = []
         // Signatures are only needed when optimalSeam will actually
-        // scan the overlap (shift > 0 and overlap > 32); static
-        // seams, whole-frame stacks and tiny overlaps take the
+        // scan the overlap (overlap > 32); whole-frame stacks
+        // and tiny overlaps take the
         // midpoint path. Computing a full-height signature for
         // every frame regardless wasted a downscale render per
         // image on every manual seam-adjust tick.
@@ -270,7 +270,14 @@ enum SeamEngine {
         var previousIndex = -1
         for index in shifts.indices {
             let shift = shifts[index]
-            let needsScan = shift > 0 && height - shift > 32
+            // Shift 0 scans too: a static-judged pair (recording
+            // tail, duplicate shots) can still differ in a block
+            // (video area, clock, badge), and the midpoint seam
+            // cut straight through it (simulated 2868 frame,
+            // changed rows 1400-1600: midpoint 1434 inside the
+            // block, optimal seam in a zero-diff band). The scan
+            // math is identical at shift 0 (b rows = a rows).
+            let needsScan = height - shift > 32
             if needsScan, previousIndex != index {
                 previousSignature = signature(images[index])
                 previousIndex = index
@@ -333,7 +340,7 @@ enum SeamEngine {
                                     shift: Int, height: Int,
                                     lowerBound: Int) -> Int {
         let overlap = height - shift
-        guard shift > 0, overlap > 32 else {
+        guard shift >= 0, overlap > 32 else {
             return max(lowerBound, midpointSeam(shift: shift, height: height))
         }
         let margin = min(Int(Double(height) * 0.05), overlap / 4)

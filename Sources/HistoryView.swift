@@ -90,7 +90,10 @@ struct HistoryView: View {
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
                                         Image(systemName: "xmark.circle.fill")
-                                            .foregroundStyle(SeamStyle.tertiaryInk)
+                                            .foregroundStyle(LinearGradient(
+                                                colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                                         Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("清除搜索")
@@ -142,10 +145,17 @@ struct HistoryView: View {
                                         Spacer()
                                         Image(systemName: "chevron.right")
                                             .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(SeamStyle.secondaryInk)
+                                            .foregroundStyle(LinearGradient(
+                                                colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                                         Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
                                             .frame(width: 28, height: 28)
                                             .glassEffect(.clear, in: .circle)
-                                            .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                                            .overlay(Circle().strokeBorder(
+                                                LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                                        Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                                lineWidth: 1))
                                     }
                                     .padding(12)
                                     .contentShape(Rectangle())
