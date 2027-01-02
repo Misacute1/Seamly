@@ -165,7 +165,7 @@ private struct HistoryThumbnail: View {
         }
         .task(id: url) {
             image = nil
-            let decoded = await Task.detached(priority: .utility) {
+            let decoded: UIImage? = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
