@@ -245,61 +245,62 @@ struct HistoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
         .overlay(alignment: .topLeading) {
-            // Browsing down collapses the wide floating title bar into a
-            // single small square glass button; scrolling back up (or
-            // reaching the top) expands it again.
-            if !chrome.visible && !records.isEmpty {
+            // Single floating small square, not a wide bar:
+            // the back square is always there and always
+            // tappable (52pt hit area, topmost layer, nothing
+            // over it); scrolling down hides the title/count/
+            // clear extras leaving just that one square,
+            // scrolling up (or reaching the top) brings the
+            // compact extras back beside it — never a
+            // full-width capsule pressing on the list. The
+            // old wide bar's back chevron was a 36pt target
+            // inside a glass card and read as un-tappable.
+            HStack(spacing: 10) {
                 Button { dismiss() } label: {
                     FloatingSquareButtonLabel(icon: "chevron.left")
+                        .frame(width: 52, height: 52)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("返回")
-                .padding(.leading, 16)
-                .padding(.top, 56)
-                .transition(.scale(scale: 0.7).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .top) {
-            if chrome.visible || records.isEmpty {
-            HStack(spacing: 10) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                Text("拼接历史").font(.seam(17))
-                    .foregroundStyle(LinearGradient(
-                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
-                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
-                        startPoint: .leading, endPoint: .trailing))
-                if !records.isEmpty {
-                    // While searching, the capsule counts what is on
-                    // screen, not the whole library.
-                    Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                         ? "\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(totalBytes), countStyle: .file))"
-                         : "找到 \(filteredRecords.count) 张")
-                        .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
-                        .lineLimit(1)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .glassEffect(.clear, in: .capsule)
-                        .overlay(Capsule().strokeBorder(
-                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
-                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
-                                                   startPoint: .leading, endPoint: .trailing),
-                                    lineWidth: 1))
-                }
-                Spacer()
-                if !records.isEmpty {
-                    Button("清空", role: .destructive) { confirmClear = true }
-                        .font(.seam(14))
+                if chrome.visible || records.isEmpty {
+                    HStack(spacing: 8) {
+                        Text("拼接历史").font(.seam(16))
+                            .foregroundStyle(LinearGradient(
+                                colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                         Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                startPoint: .leading, endPoint: .trailing))
+                            .seamReadableShadow()
+                        if !records.isEmpty {
+                            // While searching, the count is what
+                            // is on screen, not the whole library.
+                            Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                 ? "\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(totalBytes), countStyle: .file))"
+                                 : "找到 \(filteredRecords.count) 张")
+                                .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                                .seamReadableShadow()
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .seamCard(radius: 16)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
+                    if !records.isEmpty {
+                        Button(role: .destructive) { confirmClear = true } label: {
+                            FloatingSquareButtonLabel(icon: "trash")
+                                .frame(width: 52, height: 52)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清空拼接记录")
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    }
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .seamCard(radius: 28)
-            .padding(.horizontal, 16)
+            .padding(.leading, 16)
             .padding(.top, 56)
-            .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            .zIndex(10)
         }
         .onAppear { reload() }
         .fullScreenCover(item: $selected) { record in

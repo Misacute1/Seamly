@@ -101,7 +101,11 @@ struct HomeView: View {
                 // hides it, scrolling back up shows it again.
                 if chrome.visible {
                     NavigationLink { HistoryView() } label: {
+                        // 52pt hit area around the 48pt square:
+                        // the bare label was the whole target.
                         FloatingSquareButtonLabel(icon: "clock.arrow.circlepath")
+                            .frame(width: 52, height: 52)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("拼接历史")
