@@ -58,20 +58,33 @@ struct SeamRecord: Identifiable, Equatable {
         // File size too, in the same form the list displays
         // ("3.2 MB") plus the compact "3.2mb": the size is right
         // there in every row, but searching it found nothing.
+        // Format extension too ("jpg" / "png" found nothing).
         let sizeText = ByteCountFormatter.string(
             fromByteCount: Int64(bytes), countStyle: .file)
         let compactSize = sizeText.replacingOccurrences(of: " ", with: "")
-        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height) \(sizeText) \(compactSize)\(tall)"
+        let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height) \(sizeText) \(compactSize) \(url.pathExtension.lowercased())\(tall)"
         self.searchText = (rawSearchText.applyingTransform(
             .fullwidthToHalfwidth, reverse: false) ?? rawSearchText).lowercased()
     }
 }
 
 enum SeamHistory {
+    /// Migration runs once per process: `directory` is read on
+    /// every load/save, and re-checking (and potentially
+    /// re-moving) the legacy folder each time let a concurrent
+    /// load + save race the same file moves.
+    private static let migrationLock = NSLock()
+    private static var migrationChecked = false
+
     static var directory: URL {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("SeamlyHistory", isDirectory: true)
-        migrateLegacyHistory(into: dir, base: base)
+        migrationLock.lock()
+        if !migrationChecked {
+            migrationChecked = true
+            migrateLegacyHistory(into: dir, base: base)
+        }
+        migrationLock.unlock()
         return dir
     }
 
@@ -123,6 +136,10 @@ enum SeamHistory {
                (5...8).contains(orientation) {
                 swap(&width, &height)
             }
+            // A truncated/corrupt file can yield a source with
+            // no pixel dimensions: it showed as a 0 × 0 record
+            // whose detail view could never open.
+            guard width > 0, height > 0 else { return nil }
             return SeamRecord(url: url, date: values?.contentModificationDate ?? .distantPast,
                                   bytes: values?.fileSize ?? 0,
                                   width: width, height: height)

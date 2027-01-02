@@ -50,6 +50,9 @@ struct HistoryView: View {
             // "1320*2868" is how dimensions get typed on a plain
             // keyboard; only the ×/x forms matched before.
             .replacingOccurrences(of: "*", with: "x")
+            // Thousand separators ("1,320x2,868") never matched
+            // the separator-free search text.
+            .replacingOccurrences(of: ",", with: "")
             .split(whereSeparator: { $0.isWhitespace }).map(String.init)
         return records.filter { record in
             tokens.allSatisfy { record.searchText.contains($0) }
@@ -57,7 +60,13 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        ZStack {
+        // Filter + total once per render: `filtered` tokenises
+        // and scans every record, and body read it three times
+        // (empty check, list, count capsule) plus a reduce for
+        // the size capsule on every keystroke/render.
+        let filteredRecords = filtered
+        let totalBytes = records.reduce(0) { $0 + $1.bytes }
+        return ZStack {
             SeamBackdrop()
             Group {
                 if !hasLoaded {
@@ -93,6 +102,10 @@ struct HistoryView: View {
                                 Image(systemName: "magnifyingglass")
                                     .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
                                 TextField("搜索日期、尺寸或大小", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
+                                    // Search key did nothing: the
+                                    // keyboard stayed up covering
+                                    // the results it just filtered.
+                                    .onSubmit { searchFocused = false }
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
                                         Image(systemName: "xmark.circle.fill")
@@ -116,7 +129,7 @@ struct HistoryView: View {
                                 .opacity(searchFocused ? 0.85 : 0)
                                 .allowsHitTesting(false))
                             .animation(.easeInOut(duration: 0.2), value: searchFocused)
-                            if filtered.isEmpty {
+                            if filteredRecords.isEmpty {
                                 // Same glass card as the empty-history
                                 // state; bare text floating on the
                                 // backdrop read as a broken page.
@@ -126,7 +139,7 @@ struct HistoryView: View {
                                     .font(.seam(15))
                                     .padding(.top, 24)
                             }
-                            ForEach(filtered) { record in
+                            ForEach(filteredRecords) { record in
                                 Button { selected = record } label: {
                                     HStack(spacing: 14) {
                                         HistoryThumbnail(url: record.url, revision: record.bytes, modified: record.date)
@@ -236,8 +249,8 @@ struct HistoryView: View {
                     // While searching, the capsule counts what is on
                     // screen, not the whole library.
                     Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                         ? "\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(records.reduce(0) { $0 + $1.bytes }), countStyle: .file))"
-                         : "找到 \(filtered.count) 张")
+                         ? "\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(totalBytes), countStyle: .file))"
+                         : "找到 \(filteredRecords.count) 张")
                         .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 4)

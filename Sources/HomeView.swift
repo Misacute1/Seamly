@@ -620,15 +620,11 @@ struct HomeView: View {
                     .padding(.horizontal, 4)
             }
             if manualSelection.count >= 2 {
-                HStack(spacing: 10) {
-                    if manualSelection.count >= 2 {
-                        Button { Task { await stitchManualSelection() } } label: {
-                            GlassActionLabel(title: "拼接所选截图", icon: "square.stack", loading: isWorking)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isWorking)
-                    }
+                Button { Task { await stitchManualSelection() } } label: {
+                    GlassActionLabel(title: "拼接所选截图", icon: "square.stack", loading: isWorking)
                 }
+                .buttonStyle(.plain)
+                .disabled(isWorking)
             }
         }
     }
@@ -658,12 +654,27 @@ struct HomeView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "record.circle")
                     .font(.system(size: 15, weight: .semibold))
+                    // State at a glance: warning statuses (⚠️
+                    // signing/container problems) read orange,
+                    // a live recording pulses, idle stays the
+                    // usual 粉紫. The icon was identical for all
+                    // three, so a broken chain looked like a
+                    // healthy idle panel.
                     .foregroundStyle(LinearGradient(
-                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
-                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        colors: recordingStatus.contains("⚠️")
+                            ? [Color(red: 0.96, green: 0.55, blue: 0.20),
+                               Color(red: 0.92, green: 0.36, blue: 0.30)]
+                            : [Color(red: 0.92, green: 0.36, blue: 0.62),
+                               Color(red: 0.58, green: 0.42, blue: 0.96)],
                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .symbolEffect(.pulse, options: .repeating,
+                                  isActive: recordingStatus.contains("进行中"))
                     .padding(.top, 1)
-                Text(recordingStatus.isEmpty ? recordingStatusText() : recordingStatus)
+                // Placeholder until onAppear fills the real
+                // status: calling recordingStatusText() here ran
+                // its directory/heartbeat scans inside body on
+                // the first render.
+                Text(recordingStatus.isEmpty ? "正在检查录屏状态…" : recordingStatus)
                     .font(.seam(13))
                     .foregroundStyle(SeamStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1110,16 +1121,26 @@ struct HomeView: View {
 
     private func seamRange(_ index: Int) -> ClosedRange<Double> {
         let height = Double(sourceImages.first?.height ?? 0)
+        // A fresh stitch can replace seamShifts with a shorter
+        // list while the panel (and its slider bindings) is on
+        // screen; unguarded indexing then crashed on the stale
+        // index instead of just ignoring the stale control.
+        guard seamShifts.indices.contains(index) else { return 0...1 }
         let base = index < seamOriginalShifts.count ? seamOriginalShifts[index] : seamShifts[index]
         return max(0, base - 800)...max(1, min(height, base + 800))
     }
 
     private func seamBinding(_ index: Int) -> Binding<Double> {
-        Binding(get: { seamShifts[index] },
-                set: { seamShifts[index] = $0; scheduleSeamRender() })
+        Binding(get: { seamShifts.indices.contains(index) ? seamShifts[index] : 0 },
+                set: { value in
+                    guard seamShifts.indices.contains(index) else { return }
+                    seamShifts[index] = value
+                    scheduleSeamRender()
+                })
     }
 
     private func adjustSeam(_ index: Int, by delta: Double) {
+        guard seamShifts.indices.contains(index) else { return }
         let range = seamRange(index)
         seamShifts[index] = min(range.upperBound, max(range.lowerBound, seamShifts[index] + delta))
         scheduleSeamRender()
@@ -1287,6 +1308,12 @@ struct HomeView: View {
         }
 #endif
         await batch.refresh()
+#if !SEAMLY_PLUGIN
+        // Also when the recording poll above was skipped
+        // (isWorking): the status line otherwise kept whatever
+        // it said before the current job started.
+        recordingStatus = recordingStatusText()
+#endif
         guard autoStitchOnOpen, !isWorking, batch.assets.count >= 2 else { return }
         let signature = batch.assets.map(\.localIdentifier).joined(separator: "|")
         guard signature != lastAutoStitchedBatchSignature else { return }

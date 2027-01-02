@@ -83,6 +83,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var manifestFinished = false
     private var writeFailures = 0
     private var rawFrameSize = ""
+    /// Bumped per broadcastStarted, guarded by pendingLock. A
+    /// queued encode from the previous session could land its
+    /// failure handling after a new session started: the
+    /// frameCount decrement then ate the new session's cap slot
+    /// (and could clear its static-check signature), so the new
+    /// recording's first frames miscounted toward the cap.
+    private var sessionGeneration = 0
     private var container: URL?
     /// Timer-driven heartbeat while recording. Frame-save heartbeats
     /// stop on a static screen (nothing to save), so the manifest
@@ -110,6 +117,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         nextFrameIndex = 0
         lastSignature = []
         pendingLock.lock()
+        sessionGeneration += 1
         startedAt = Date()
         finished = false
         manifestFinished = false
@@ -295,10 +303,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let done = finished
         let paused = pausedAt != nil
         let start = startedAt
+        // Snapshot under the lock: writeQueue decrements
+        // frameCount on a failed write, so the unlocked reads
+        // below raced it (cap check / first-frame bypass could
+        // read a torn count mid-decrement).
+        let countSnapshot = frameCount
+        let generation = sessionGeneration
         pendingLock.unlock()
         guard sampleBufferType == .video, !done, !paused,
               let dir = sessionDir else { return }
-        if frameCount >= Self.maxFrames {
+        if countSnapshot >= Self.maxFrames {
             // Going silent here left manifest finished=false; after
             // 20s the app treated the session as stale, stitched and
             // deleted it while recording was still running. Finish
@@ -311,7 +325,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let now = Date()
         // The first frame never waits: no interval, no static check
         // (lastSignature is empty), no backlog drop below.
-        let isFirstFrame = frameCount == 0
+        let isFirstFrame = countSnapshot == 0
         let interval = now.timeIntervalSince(start) < Self.earlyWindow
             ? Self.earlyInterval : Self.minInterval
         guard isFirstFrame
@@ -426,23 +440,35 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 if !ok {
                     self.pendingLock.lock()
-                    self.writeFailures += 1
-                    // Free the cap slot: counting failed writes
-                    // toward maxFrames ended the recording early
-                    // with fewer saved frames than the cap
-                    // (simulated: a failure every 10th frame
-                    // saved 72 of 80). The index is not reused.
-                    self.frameCount = max(0, self.frameCount - 1)
-                    // The failed frame never landed, so it must
-                    // not stay the static-check reference: the
-                    // next similar frame was rejected as static
-                    // and that scroll step was lost. Only clear
-                    // if no newer frame has committed since.
-                    if self.lastSignature == signature {
-                        self.lastSignature = []
+                    let sameSession = self.sessionGeneration == generation
+                    // A previous session's late encode must not
+                    // adjust this session's counters (see
+                    // sessionGeneration): only the owning
+                    // session frees its cap slot / clears its
+                    // static reference / counts the failure.
+                    if sameSession {
+                        self.writeFailures += 1
+                        // Free the cap slot: counting failed writes
+                        // toward maxFrames ended the recording early
+                        // with fewer saved frames than the cap
+                        // (simulated: a failure every 10th frame
+                        // saved 72 of 80). The index is not reused.
+                        self.frameCount = max(0, self.frameCount - 1)
+                        // The failed frame never landed, so it must
+                        // not stay the static-check reference: the
+                        // next similar frame was rejected as static
+                        // and that scroll step was lost. Only clear
+                        // if no newer frame has committed since.
+                        if self.lastSignature == signature {
+                            self.lastSignature = []
+                        }
                     }
                     self.pendingLock.unlock()
-                    self.writeHeartbeat(stage: "frame-write-failed")
+                    // Nor overwrite the new session's heartbeat
+                    // with the old session's failure stage.
+                    if sameSession {
+                        self.writeHeartbeat(stage: "frame-write-failed")
+                    }
                     return
                 }
                 // A late encode must not flip a finished session

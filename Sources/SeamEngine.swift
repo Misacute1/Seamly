@@ -525,6 +525,15 @@ enum SeamEngine {
                  max(bars.bottom, Int(Double(height) * 0.36))),
                 (min(bars.top, Int(Double(height) * 0.16)),
                  max(bars.bottom, Int(Double(height) * 0.36))),
+                // Large-header mirror of the keyboard variants
+                // (see retry chain): fixedBars caps the top bar
+                // at 26% of height, so a taller header (large
+                // title + search + segmented control, or a
+                // translucent one that detects small) polluted
+                // every variant above; none excluded past 16%.
+                (max(bars.top, Int(Double(height) * 0.36)), bars.bottom),
+                (max(bars.top, Int(Double(height) * 0.36)),
+                 max(bars.bottom, Int(Double(height) * 0.36))),
                 (0, 0),
             ]
             var seenVariants = Set<String>()
@@ -712,6 +721,30 @@ enum SeamEngine {
              max(bars.bottom, Int(Double(height) * 0.36))),
         ]
         for variant in keyboardVariants
+        where variant.top != bars.top || variant.bottom != bars.bottom {
+            let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }
+        }
+        // Large header, the mirror image of the keyboard case
+        // that was missing: fixedBars caps the detected top bar
+        // at 26% of height and every variant above excludes at
+        // most 16% at the top, so a header taller than that
+        // (large title + search + segmented control stacking
+        // past a quarter of the screen, or a translucent one
+        // that detects small while content scrolls behind it)
+        // left its lower rows polluting the scoring band on
+        // every pass. Synthetic 2868 shot, 1000px header, 240px
+        // tab bar, shift 600: existing variants' true peak
+        // scores 7.9-20 (polluted detail also fails the matched
+        // gate), a 36% top exclusion scores 0.00 exact, and
+        // unrelated shots still score 38+ there. The combo
+        // covers large header + keyboard together.
+        let largeHeaderVariants: [(top: Int, bottom: Int)] = [
+            (max(bars.top, Int(Double(height) * 0.36)), bars.bottom),
+            (max(bars.top, Int(Double(height) * 0.36)),
+             max(bars.bottom, Int(Double(height) * 0.36))),
+        ]
+        for variant in largeHeaderVariants
         where variant.top != bars.top || variant.bottom != bars.bottom {
             let retry = attempt(variant, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: variant) }

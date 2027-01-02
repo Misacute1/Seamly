@@ -17,6 +17,13 @@ final class ScreenshotBatchStore: ObservableObject {
         return formatter
     }()
 
+    private static let dayTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans")
+        formatter.dateFormat = "M月d日 HH:mm"
+        return formatter
+    }()
+
     var dateRange: String {
         guard let first = assets.first?.creationDate, let last = assets.last?.creationDate else { return "" }
         // DateFormatter creation is expensive and dateRange is read
@@ -25,9 +32,10 @@ final class ScreenshotBatchStore: ObservableObject {
         // A burst crossing midnight labelled both ends with the
         // last shot's day ("今天 23:59–00:01" reads backwards).
         if !Calendar.current.isDate(first, inSameDayAs: last) {
-            let dayFormatter = DateFormatter()
-            dayFormatter.locale = Locale(identifier: "zh_Hans")
-            dayFormatter.dateFormat = "M月d日 HH:mm"
+            // Static like timeFormatter: allocating a
+            // DateFormatter here ran on every HomeView render
+            // for a cross-midnight batch.
+            let dayFormatter = Self.dayTimeFormatter
             return "\(dayFormatter.string(from: first))–\(dayFormatter.string(from: last)) · 尺寸一致"
         }
         let day = Calendar.current.isDateInToday(last) ? "今天" : Calendar.current.isDateInYesterday(last) ? "昨天" : "近期"
