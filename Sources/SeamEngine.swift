@@ -170,7 +170,11 @@ enum SeamEngine {
     }
 
     static func render(_ images: [CGImage], shifts: [Int]) throws -> SeamResult {
-        let width = images[0].width
+        guard let first = images.first, shifts.count == images.count - 1,
+              shifts.allSatisfy({ $0 >= 0 }) else {
+            throw SeamInputError.renderFailed
+        }
+        let width = first.width
         let height = images[0].height
         var offsets = [0]
         for shift in shifts { offsets.append(offsets.last! + shift) }
@@ -342,12 +346,12 @@ enum SeamEngine {
         var seeds: [Int] = []
         for candidate in coarse where !seeds.contains(where: { abs($0 - candidate.shift) < peakSeparation }) {
             seeds.append(candidate.shift)
-            if seeds.count == 10 { break }
+            if seeds.count == 12 { break }
         }
 
         var refined: [(score: Double, shift: Int, detailRatio: Double)] = []
         for seed in seeds {
-            for shift in max(minShift, seed - 3)...min(maxShift, seed + 3) {
+            for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
                 if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
                     refined.append((result.value, shift, result.detailRatio))
                 }
@@ -361,6 +365,13 @@ enum SeamEngine {
             && !peaks.contains(where: { abs($0.shift - candidate.shift) < peakSeparation }) {
             peaks.append((candidate.shift, candidate.score))
             if peaks.count == 8 { break }
+        }
+        // The greedy best must always be a DP candidate: the detail
+        // filter above can drop it on low-detail frames, leaving DP
+        // to choose among strictly worse alias peaks.
+        if !peaks.contains(where: { abs($0.shift - best.shift) < peakSeparation }) {
+            peaks.append((best.shift, best.score))
+            peaks.sort { $0.score < $1.score }
         }
         if bestEffort, let sameScore, sameScore < 2.5,
            !peaks.contains(where: { $0.shift == 0 }) {
@@ -474,10 +485,12 @@ enum SeamEngine {
 
         let badLimit = max(24, height / 64)
         var top = 0
+        var topFound = false
         var bad = 0
         for y in 0..<Int(Double(height) * 0.26) {
             if diff(at: y) < 5.0 {
                 top = y
+                topFound = true
                 bad = 0
             } else {
                 bad += 1
@@ -485,19 +498,24 @@ enum SeamEngine {
             }
         }
         var bottom = 0
+        var bottomFound = false
         bad = 0
         for y in stride(from: height - 1, through: Int(Double(height) * 0.82), by: -1) {
             if diff(at: y) < 5.0 {
                 bottom = height - 1 - y
+                bottomFound = true
                 bad = 0
             } else {
                 bad += 1
                 if bad > badLimit && bottom > height * 2 / 100 { break }
             }
         }
+        // Margin only extends a detected bar. Adding it when no bar
+        // was found excluded real content rows at both ends and
+        // shrank the reachable shift range for no reason.
         let margin = max(12, height / 120)
-        return (min(Int(Double(height) * 0.26), top + margin),
-                min(Int(Double(height) * 0.18), bottom + margin))
+        return (topFound ? min(Int(Double(height) * 0.26), top + margin) : 0,
+                bottomFound ? min(Int(Double(height) * 0.18), bottom + margin) : 0)
     }
 
     private struct Signature {

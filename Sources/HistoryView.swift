@@ -33,6 +33,14 @@ struct HistoryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass").foregroundStyle(SeamStyle.secondaryInk)
                                 TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15))
+                                if !query.isEmpty {
+                                    Button { query = "" } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(SeamStyle.tertiaryInk)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("清除搜索")
+                                }
                             }
                             .padding(.horizontal, 14).frame(height: 44)
                             .seamCard(radius: 16)
@@ -159,6 +167,7 @@ private struct HistoryThumbnail: View {
             }
         }
         .task(id: url) {
+            image = nil
             image = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
                 let options: [CFString: Any] = [
@@ -182,10 +191,13 @@ private struct HistoryDetailView: View {
     let onStatus: (String) -> Void
     @State private var confirmDelete = false
     @State private var chromeVisible = true
+    // Decoded once: UIImage(contentsOfFile:) in body re-decoded the
+    // whole long image on every chrome toggle / re-render.
+    @State private var image: UIImage?
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path),
+            ZoomablePhotoPreview(image: image,
                                  title: "拼接长图", onClose: onClose,
                                  chromeVisible: $chromeVisible)
             // Clear liquid-glass capsules, same as the result preview
@@ -213,6 +225,11 @@ private struct HistoryDetailView: View {
             .padding(.bottom, 34)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+        }
+        .task(id: record.url) {
+            image = await Task.detached(priority: .userInitiated) {
+                UIImage(contentsOfFile: record.url.path)
+            }.value
         }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: onDelete)

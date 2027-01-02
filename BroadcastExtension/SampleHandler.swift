@@ -97,7 +97,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let dir = container
             .appendingPathComponent("Recordings", isDirectory: true)
-            .appendingPathComponent("session-\(Int(startedAt.timeIntervalSince1970))", isDirectory: true)
+            .appendingPathComponent("session-\(Int(startedAt.timeIntervalSince1970))-\(UUID().uuidString.prefix(8))", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         sessionDir = dir
         writeManifest(finished: false)
@@ -237,7 +237,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     ok = CGImageDestinationFinalize(dest)
                 }
                 if !ok {
+                    self.pendingLock.lock()
                     self.writeFailures += 1
+                    self.pendingLock.unlock()
                     self.writeHeartbeat(stage: "frame-write-failed", frames: index)
                     return
                 }

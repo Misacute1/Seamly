@@ -26,17 +26,20 @@ final class ScreenshotBatchStore: ObservableObject {
     /// Manual selection via PhotosPicker is unaffected.
     private static let excludedKey = "seamly.excludedScreenshotIDs"
     private var excludedIDs: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? []) }
-        set {
-            var list = Array(newValue)
-            if list.count > 500 { list = Array(list.suffix(500)) }
-            UserDefaults.standard.set(list, forKey: Self.excludedKey)
-        }
+        Set(UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? [])
     }
 
     private func exclude(_ ids: Set<String>) {
         guard !ids.isEmpty else { return }
-        excludedIDs = excludedIDs.union(ids)
+        // Keep insertion order so the 500 cap drops the oldest
+        // exclusions. Round-tripping through a Set made the order
+        // arbitrary and could resurrect just-erased screenshots
+        // while keeping ancient ones excluded forever.
+        var list = UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? []
+        let known = Set(list)
+        list.append(contentsOf: ids.filter { !known.contains($0) }.sorted())
+        if list.count > 500 { list = Array(list.suffix(500)) }
+        UserDefaults.standard.set(list, forKey: Self.excludedKey)
     }
 
     func refresh() async {

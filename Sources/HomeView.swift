@@ -171,7 +171,10 @@ struct HomeView: View {
                 Text("拼图")
                     .font(.seam(36))
                     .tracking(-1.2)
-                    .foregroundStyle(SeamStyle.ink)
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .leading, endPoint: .trailing))
                 Text("识别连续截图，合成为一张长图")
                     .font(.seam(15))
                     .foregroundStyle(SeamStyle.secondaryInk)
@@ -1060,7 +1063,10 @@ private struct DashboardTile: View {
         VStack(alignment: .center, spacing: 12) {
             Image(systemName: icon)
                 .font(.seam(17))
-                .foregroundStyle(SeamStyle.ink)
+                .foregroundStyle(LinearGradient(
+                    colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                             Color(red: 0.58, green: 0.42, blue: 0.96)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 38, height: 38)
                 .glassEffect(.clear, in: .circle)
             VStack(alignment: .center, spacing: 3) {
