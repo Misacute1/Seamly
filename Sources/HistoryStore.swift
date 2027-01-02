@@ -47,7 +47,7 @@ struct SeamRecord: Identifiable, Equatable {
         // substring-matched the half-width search text.
         let rawSearchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height)\(tall)"
         self.searchText = (rawSearchText.applyingTransform(
-            .fullWidthToHalfWidth, reverse: false) ?? rawSearchText).lowercased()
+            .fullwidthToHalfwidth, reverse: false) ?? rawSearchText).lowercased()
     }
 }
 
