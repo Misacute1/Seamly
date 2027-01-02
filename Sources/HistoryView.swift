@@ -46,6 +46,11 @@ struct HistoryView: View {
         // parts of searchText), so multi-word queries always came
         // back empty. Every token must appear somewhere instead.
         let tokens = trimmed
+            // Chinese queries glue words together: "长图2027" /
+            // "1320x2868长图" tokenised as one substring and
+            // matched nothing, though both halves are in
+            // searchText. Split the 长图 keyword out first.
+            .replacingOccurrences(of: "长图", with: " 长图 ")
             .replacingOccurrences(of: "×", with: "x")
             // "1320*2868" is how dimensions get typed on a plain
             // keyboard; only the ×/x forms matched before.

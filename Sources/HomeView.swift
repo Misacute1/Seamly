@@ -150,9 +150,27 @@ struct HomeView: View {
                     // second pick that already saved: check this
                     // pick is still the current one before saving,
                     // not just before clearing/alerting below.
+                    // Decode + downscale + JPEG encode off the
+                    // main actor: save() ran inline here and
+                    // froze the settings sheet (and the whole
+                    // home behind it) on a large pick.
+                    let saved: Bool
                     if let data = try? await item.loadTransferable(type: Data.self),
-                       backgroundPickerItem == item,
-                       SeamBackgroundStore.save(data) {
+                       backgroundPickerItem == item {
+                        let jpeg = await Task.detached(priority: .userInitiated) {
+                            SeamBackgroundStore.preparedJPEG(data)
+                        }.value
+                        // Write only if still the current pick:
+                        // encoding took real time, and landing
+                        // now could overwrite a second pick.
+                        saved = jpeg.map {
+                            backgroundPickerItem == item
+                                && SeamBackgroundStore.writePrepared($0)
+                        } ?? false
+                    } else {
+                        saved = false
+                    }
+                    if saved, backgroundPickerItem == item {
                         customBackgroundRevision += 1
                     } else if backgroundPickerItem == item {
                         // Silent failure looked like the picker did
@@ -1007,6 +1025,17 @@ struct HomeView: View {
                             .scaledToFill()
                             .frame(maxWidth: .infinity)
                             .frame(height: 72)
+                            // Preview the frost, not just the
+                            // picture: the stored image renders
+                            // blurred + veiled behind the glass,
+                            // so a sharp preview here promised a
+                            // backdrop the home never shows.
+                            // Quarter radius: the preview is far
+                            // smaller than the full-screen backdrop.
+                            .scaleEffect(1.10 + customBackgroundBlur / 160)
+                            .blur(radius: CGFloat(customBackgroundBlur) / 4)
+                            .overlay(Color.white
+                                .opacity(0.08 + customBackgroundBlur / 40 * 0.20))
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1156,7 +1185,10 @@ struct HomeView: View {
                                 - Int(seamOriginalShifts[index].rounded())
                             Text(delta > 0 ? "+\(delta)" : "\(delta)")
                                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(SeamStyle.secondaryInk)
+                                .foregroundStyle(LinearGradient(
+                                    colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                             Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                    startPoint: .leading, endPoint: .trailing))
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .glassEffect(.clear, in: .capsule)
                                 .overlay(Capsule().strokeBorder(

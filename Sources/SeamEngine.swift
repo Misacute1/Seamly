@@ -292,12 +292,21 @@ enum SeamEngine {
         // image on every manual seam-adjust tick.
         var previousSignature: Signature? = nil
         var previousIndex = -1
-        // Signature cache hand-back, capped: each signature is
-        // ~1.3 MB at phone height, so caching a long recording's
-        // 80 frames would retain ~70 MB for the seam panel.
-        // Sixteen covers screenshot/manual batches; longer
-        // recordings recompute per render as before.
+        // Signature cache hand-back, capped by count AND bytes:
+        // each signature is ~1.3 MB at phone height, so caching
+        // a long recording's 80 frames would retain ~70 MB for
+        // the seam panel. Sixteen covers screenshot/manual
+        // batches; longer recordings recompute per render as
+        // before. Count alone was not enough for manually
+        // picked tall images: a 1320x20000 signature is ~9 MB
+        // (112 samples x full height x RGB+edge), so sixteen
+        // of them retained ~143 MB next to the source images
+        // and risked a jetsam while dragging a seam slider.
+        // Phone batches (16 x ~1.3 MB) stay under the byte cap
+        // and keep the cache; tall batches recompute instead.
+        let signatureBytes = min(112, width) * height * 4
         let cacheSignatures = images.count <= 16
+            && signatureBytes * images.count <= 32_000_000
         var collectedSignatures: [Signature?] =
             (providedSignatures?.count == images.count
                 ? providedSignatures!

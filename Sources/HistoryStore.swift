@@ -105,7 +105,11 @@ enum SeamHistory {
     private static func migrateLegacyHistory(into dir: URL, base: URL) {
         let fm = FileManager.default
         let legacy = base.appendingPathComponent("Stitched", isDirectory: true)
-        guard fm.fileExists(atPath: legacy.path) else { return }
+        // Directory only: a stray regular file named Stitched
+        // listed as empty (contentsOfDirectory fails), so the
+        // empty-folder cleanup below deleted it outright.
+        guard (try? legacy.resourceValues(forKeys: [.isDirectoryKey]))?
+            .isDirectory == true else { return }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         for name in (try? fm.contentsOfDirectory(atPath: legacy.path)) ?? [] {
             let dst = dir.appendingPathComponent(name)
@@ -173,7 +177,13 @@ enum SeamHistory {
             at: directory, includingPropertiesForKeys: nil)) ?? []
         var failed = 0
         for url in urls
-        where ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased()) {
+        // Regular files only: a folder named e.g. "backup.png"
+        // in the history directory matched the extension test,
+        // and removeItem on it deletes recursively — clear-all
+        // wiped everything inside it, not just history images.
+        where ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased())
+            && (try? url.resourceValues(forKeys: [.isRegularFileKey]))?
+                .isRegularFile == true {
             do { try FileManager.default.removeItem(at: url) }
             catch { failed += 1 }
         }

@@ -63,12 +63,26 @@ enum SeamBackgroundStore {
 
     @discardableResult
     static func save(_ data: Data) -> Bool {
-        guard let image = UIImage(data: data) else { return false }
+        guard let jpeg = preparedJPEG(data) else { return false }
+        return writePrepared(jpeg)
+    }
+
+    /// Decode + downscale + encode, split from the write so the
+    /// caller can run this heavy part off the main actor and
+    /// still re-check that its pick is current before the file
+    /// actually lands (a detached whole-save could overwrite a
+    /// second pick that saved while the first was encoding).
+    static func preparedJPEG(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
         let maxSide: CGFloat = 1600
         let longest = max(image.size.width, image.size.height)
         let scale = longest > maxSide ? maxSide / longest : 1
-        let target = CGSize(width: image.size.width * scale,
-                            height: image.size.height * scale)
+        // At least 1px per side: an extreme-aspect pick
+        // (1x10000 panorama strip) scaled the short side to
+        // 0.16pt, and the renderer produced an empty/failed
+        // background instead of a thin one.
+        let target = CGSize(width: max(1, image.size.width * scale),
+                            height: max(1, image.size.height * scale))
         // scale 1: the default renderer scale is the screen scale
         // (3x), which silently stored a 4800px background instead of
         // the intended 1600px cap.
@@ -86,7 +100,11 @@ enum SeamBackgroundStore {
             context.fill(CGRect(origin: .zero, size: target))
             image.draw(in: CGRect(origin: .zero, size: target))
         }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { return false }
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+
+    @discardableResult
+    static func writePrepared(_ jpeg: Data) -> Bool {
         do {
             try jpeg.write(to: fileURL, options: .atomic)
             cacheLock.lock(); cached = nil; cacheLock.unlock()
