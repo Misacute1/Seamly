@@ -101,7 +101,17 @@ enum RecordingStitch {
     /// requiring finished==true alone meant those recordings silently
     /// never came back.
     static func pendingSession() -> PendingSession? {
-        for session in sessions() {
+        let all = sessions()
+        // Newest session still fresh/unfinished: it is the recording
+        // the user just stopped (finished flag may land a beat
+        // later) or one still running. Falling through to an older
+        // finished session stitched that instead and ended the
+        // foreground poll before the new recording was ready.
+        if let newest = all.first, !newest.finished,
+           Date().timeIntervalSince(newest.modified) <= 20 {
+            return nil
+        }
+        for session in all {
             let stale = Date().timeIntervalSince(session.modified) > 20
             guard session.finished || stale else { continue }
             if session.frames.count >= 2 {
@@ -135,13 +145,34 @@ enum RecordingStitch {
     /// Load frames, drop static duplicates and dimension outliers, and cap
     /// the batch so the stitch stays inside the engine's output limit.
     static func loadFrames(_ session: PendingSession) throws -> [CGImage] {
-        var images: [CGImage] = []
-        var lastSignature: [UInt8] = []
+        // Pick the dominant frame size first: comparing against the
+        // first frame meant a landscape picker/transition frame (or
+        // rotating mid-recording) discarded every real portrait
+        // frame after it and stitched only the head.
+        var decoded: [CGImage] = []
         for url in session.frameURLs {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-            if let first = images.first,
-               image.width != first.width || image.height != first.height { continue }
+            decoded.append(image)
+        }
+        var sizeCounts: [String: Int] = [:]
+        for image in decoded { sizeCounts["\(image.width)x\(image.height)", default: 0] += 1 }
+        // Tie-break toward portrait, then larger area: dictionary
+        // order is arbitrary, and a 50/50 portrait/landscape split
+        // could pick landscape and discard every real frame.
+        let dominant = sizeCounts.max(by: { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value < rhs.value }
+            func rank(_ key: String) -> (Int, Int) {
+                let parts = key.split(separator: "x").compactMap { Int($0) }
+                guard parts.count == 2 else { return (0, 0) }
+                return (parts[1] > parts[0] ? 1 : 0, parts[0] * parts[1])
+            }
+            return rank(lhs.key) < rank(rhs.key)
+        })?.key
+        var images: [CGImage] = []
+        var lastSignature: [UInt8] = []
+        for image in decoded {
+            if "\(image.width)x\(image.height)" != dominant { continue }
             let signature = signature(image)
             if !lastSignature.isEmpty, signature.count == lastSignature.count {
                 var total = 0
@@ -150,14 +181,22 @@ enum RecordingStitch {
                 }
                 if Double(total) / Double(signature.count) < 1.2 { continue }
             }
-            lastSignature = signature
+            // An empty signature (render failure) must not replace
+            // the last good one, or every following frame skips the
+            // duplicate check and static frames pile up.
+            if !signature.isEmpty { lastSignature = signature }
             images.append(image)
         }
         guard images.count >= 2 else { throw SeamInputError.notEnoughImages }
-        if images.count > 40 {
-            // Thin evenly, keeping first and last, so overlap stays usable.
-            let stride = Double(images.count - 1) / 39.0
-            images = (0..<40).map { images[Int((Double($0) * stride).rounded())] }
+        if images.count > 80 {
+            // Thin evenly, keeping first and last. The extension
+            // caps a recording at 80 frames, so a cap below that
+            // (64) thinned every long recording and stretched each
+            // scroll step ~25%, eating matcher overlap for no
+            // reason; 80 keeps steps native. Only a hand-assembled
+            // session can exceed it now.
+            let stride = Double(images.count - 1) / 79.0
+            images = (0..<80).map { images[Int((Double($0) * stride).rounded())] }
         }
         return images
     }
@@ -165,12 +204,15 @@ enum RecordingStitch {
     private static func signature(_ image: CGImage) -> [UInt8] {
         let width = 48
         let height = max(1, width * image.height / max(1, image.width))
-        var pixels = [UInt8](repeating: 0, count: width * height)
+        // RGB, not gray: hue-only changes (red/green avatars at
+        // equal luminance, gray diff ~0) read as static in gray
+        // and real scroll frames were dropped as duplicates.
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
         guard let context = CGContext(
             data: &pixels, width: width, height: height,
-            bitsPerComponent: 8, bytesPerRow: width,
-            space: CGColorSpaceCreateDeviceGray(),
-            bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }
+            bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
         context.interpolationQuality = .low
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return pixels
