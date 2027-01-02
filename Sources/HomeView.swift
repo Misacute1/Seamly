@@ -163,16 +163,9 @@ struct HomeView: View {
                 }
                 .foregroundStyle(SeamStyle.ink)
                 Spacer()
-                NavigationLink { HistoryView() } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.seam(17))
-                        .foregroundStyle(SeamStyle.ink)
-                        .frame(width: 44, height: 44)
-                        .glassEffect(.clear.interactive(), in: .circle)
-                        .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("拼接历史")
+                // History lives on the single floating square button
+                // (scroll down hides, scroll up shows); no duplicate
+                // header circle.
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("拼图")
@@ -660,6 +653,7 @@ struct HomeView: View {
 #endif
                 }
             }
+            .font(.seam(15))
             .scrollContentBackground(.hidden)
             .background { SeamBackdrop() }
             .navigationTitle("拼图设置")
@@ -845,8 +839,18 @@ struct HomeView: View {
             }.value
             guard !Task.isCancelled, let rendered else { return }
             let uiImage = UIImage(cgImage: rendered.image)
-            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData(),
-                  let url = try? SeamHistory.save(data, fileExtension: format.lowercased()) else { return }
+            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else { return }
+            // Overwrite the current result file: saving a fresh UUID
+            // file per slider tick flooded history with near-identical
+            // long images.
+            let url: URL
+            if let existing = resultURL,
+               existing.pathExtension.lowercased() == format.lowercased(),
+               (try? data.write(to: existing, options: .atomic)) != nil {
+                url = existing
+            } else if let saved = try? SeamHistory.save(data, fileExtension: format.lowercased()) {
+                url = saved
+            } else { return }
             resultImage = uiImage
             resultURL = url
             resultSize = "\(rendered.image.width) × \(rendered.image.height) · \(images.count) 张"
@@ -859,7 +863,7 @@ struct HomeView: View {
             Color.black.opacity(0.14).ignoresSafeArea()
             VStack(spacing: 14) {
                 ProgressView(value: progress).frame(width: 180).tint(SeamStyle.blue)
-                Text(stage).font(.subheadline.weight(.semibold))
+                Text(stage).font(.seam(15)).foregroundStyle(SeamStyle.ink)
                 Text("正在本机处理截图").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
             }
             .padding(.horizontal, 28).padding(.vertical, 24)
@@ -975,7 +979,10 @@ struct HomeView: View {
     private func createSeam(_ images: [CGImage], keepFirstIfBroken: Bool = true, recording: Bool = false) async throws {
         stage = "识别重叠并拼接…"
         progress = 0.65
-        let align = alignAutomatically
+        // Align-off is a screenshot preference; recording frames
+        // stacked whole would repeat every screen and blow the
+        // output limit, so recording always aligns.
+        let align = recording || alignAutomatically
         let seamed = try await Task.detached(priority: .userInitiated) {
             try SeamEngine.combine(images, align: align, keepFirstIfBroken: keepFirstIfBroken, recording: recording)
         }.value

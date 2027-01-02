@@ -240,7 +240,38 @@ enum SeamEngine {
         let height = a.height
         let bars = fixedBars(a, b)
         let first = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort)
-        if first.shift != nil { return first }
+        if first.shift != nil {
+            // Recording DP is only as good as its candidate peaks. A
+            // weak first pass (best score > 6) may be missing the true
+            // peak that a different chrome exclusion would find, so
+            // merge peaks from the variants below instead of
+            // committing to this pass alone. Confident passes skip
+            // the extra scoring.
+            let weak = (first.peaks.map(\.score).min() ?? .infinity) > 6
+            guard bestEffort, weak else { return first }
+            var merged = first.peaks
+            let variants: [(top: Int, bottom: Int)] = [
+                (max(bars.top, Int(Double(height) * 0.16)),
+                 max(bars.bottom, Int(Double(height) * 0.125))),
+                (bars.top, min(bars.bottom, Int(Double(height) * 0.09))),
+                (0, 0),
+            ]
+            for variant in variants
+            where variant.top != bars.top || variant.bottom != bars.bottom {
+                let extra = attemptShift(a, b, bars: variant,
+                                         relaxed: true, bestEffort: true)
+                for peak in extra.peaks {
+                    if let i = merged.firstIndex(where: { abs($0.shift - peak.shift) < max(18, height / 110) }) {
+                        if peak.score < merged[i].score { merged[i] = peak }
+                    } else {
+                        merged.append(peak)
+                    }
+                }
+            }
+            merged.sort { $0.score < $1.score }
+            return ShiftCandidates(shift: first.shift,
+                                   peaks: Array(merged.prefix(8)))
+        }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
         // the header look like content, so blurred overlay rows pollute the
@@ -355,6 +386,12 @@ enum SeamEngine {
         // make the margin small. Rejecting it breaks the chain and the
         // segment logic used to drop the top of the page. A wrong-by-
         // one-row peak costs one row; a break costs whole screens.
+        if bestEffort, let sameScore, sameScore < 2.5 {
+            // Static tail frame: greedy callers must get 0, not an
+            // alias row peak (that repeats a chunk at the tail).
+            // Peaks still carry the alternatives for sequence DP.
+            return ShiftCandidates(shift: 0, peaks: peaks)
+        }
         if bestEffort, best.detailRatio > 0.003 {
             return ShiftCandidates(shift: best.shift, peaks: peaks)
         }
@@ -378,7 +415,12 @@ enum SeamEngine {
                 var bestCost = Double.greatestFiniteMagnitude
                 var bestPrev = 0
                 for (prevIndex, prev) in candidates[index - 1].enumerated() {
-                    let continuity = 1.5 * abs(log(Double(candidate.shift + 40) / Double(prev.shift + 40)))
+                    var continuity = 1.5 * abs(log(Double(candidate.shift + 40) / Double(prev.shift + 40)))
+                    // Decelerating (incl. stopping at the tail) is
+                    // natural; uncapped, the penalty made DP pick an
+                    // alias row peak over a true static 0 and repeat
+                    // the tail. Cap only the slow-down direction.
+                    if candidate.shift < prev.shift { continuity = min(continuity, 2.0) }
                     let cost = costs[prevIndex] + candidate.score + continuity
                     if cost < bestCost {
                         bestCost = cost

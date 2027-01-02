@@ -32,7 +32,7 @@ struct HistoryView: View {
                         LazyVStack(spacing: 12) {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass").foregroundStyle(SeamStyle.secondaryInk)
-                                TextField("搜索长图", text: $query).textFieldStyle(.plain)
+                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15))
                             }
                             .padding(.horizontal, 14).frame(height: 44)
                             .seamCard(radius: 16)
@@ -141,11 +141,6 @@ struct HistoryView: View {
             }
             Button("取消", role: .cancel) {}
         }
-    }
-
-    private func delete(at offsets: IndexSet) {
-        for index in offsets { try? SeamHistory.delete(records[index]) }
-        records = SeamHistory.load()
     }
 }
 

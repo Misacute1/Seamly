@@ -126,8 +126,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
                                       with sampleBufferType: RPSampleBufferType) {
         guard sampleBufferType == .video, !finished,
-              frameCount < Self.maxFrames,
               let dir = sessionDir else { return }
+        if frameCount >= Self.maxFrames {
+            // Going silent here left manifest finished=false; after
+            // 20s the app treated the session as stale, stitched and
+            // deleted it while recording was still running. Finish
+            // cleanly so the app stitches the full batch.
+            finished = true
+            writeQueue.sync {}
+            writeManifest(finished: true)
+            finishBroadcastWithError(NSError(
+                domain: "com.seamly.yeye.broadcast", code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "录屏已达帧数上限，打开 Seamly 即可拼接已录画面。"]))
+            return
+        }
         let now = Date()
         // The first frame never waits: no interval, no static check
         // (lastSignature is empty), no backlog drop below.

@@ -130,6 +130,23 @@ struct FloatingSquareButtonLabel: View {
             .foregroundStyle(SeamStyle.ink)
             .frame(width: 48, height: 48)
             .seamCard(radius: 14, interactive: true)
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.75),
+                                     Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.75)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.2)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color(red: 0.96, green: 0.45, blue: 0.72))
+                    .offset(x: 3, y: -3)
+                    .allowsHitTesting(false)
+            }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

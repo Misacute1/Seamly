@@ -21,8 +21,11 @@ enum AutoSeamService {
             try SeamEngine.combine(images, align: true)
         }.value
         let uiImage = UIImage(cgImage: seamed.image)
-        guard let data = uiImage.pngData() else { throw SeamInputError.renderFailed }
-        let url = try SeamHistory.save(data, fileExtension: "png")
+        let format = UserDefaults.standard.string(forKey: "outputFormatV2") ?? "PNG"
+        guard let data = format == "JPG"
+                ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData()
+        else { throw SeamInputError.renderFailed }
+        let url = try SeamHistory.save(data, fileExtension: format.lowercased())
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         if status == .authorized || status == .limited {
             try await PHPhotoLibrary.shared().performChanges {
