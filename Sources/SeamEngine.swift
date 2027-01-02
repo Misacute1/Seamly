@@ -413,9 +413,20 @@ enum SeamEngine {
             let weak = (base.peaks.map(\.score).min() ?? .infinity) > 6
             guard bestEffort, weak else { return base }
             var merged = base.peaks
+            // Include the originally detected bars and the
+            // single-side expansions: when a retry variant is the
+            // weak pass that succeeded, the original pass's peaks
+            // (which only failed the reliability bar, not the
+            // search) were never merged, and when the first pass
+            // succeeds weakly the single-side expansions never ran
+            // at all. Either way the DP candidate pool missed peaks
+            // a different chrome exclusion had already found.
             let variants: [(top: Int, bottom: Int)] = [
+                bars,
                 (max(bars.top, Int(Double(height) * 0.16)),
                  max(bars.bottom, Int(Double(height) * 0.125))),
+                (max(bars.top, Int(Double(height) * 0.16)), bars.bottom),
+                (bars.top, max(bars.bottom, Int(Double(height) * 0.125))),
                 (bars.top, min(bars.bottom, Int(Double(height) * 0.09))),
                 (min(bars.top, Int(Double(height) * 0.16)), bars.bottom),
                 (min(bars.top, Int(Double(height) * 0.16)),
@@ -559,10 +570,26 @@ enum SeamEngine {
         }
 
         var refined: [(score: Double, shift: Int, detailRatio: Double, matched: Double)] = []
+        // Evidence penalty (recording only): a larger shift is
+        // scored over a shorter band, so on periodic-row lists an
+        // alias peak one period further out averages over fewer
+        // rows, dodges the avatar-cycle mismatches the true peak
+        // includes, and scores *below* the true peak (synthetic
+        // identical-row regression: greedy exact 11/30 without,
+        // 16/30 with a 1.5 penalty; varied-content cases stayed
+        // 24/24). Charge for the missing band fraction so peaks
+        // compete on comparable evidence. Screenshot batches keep
+        // raw scores: their reliability gate already rejects
+        // ambiguous aliases instead of committing to one.
+        let maxBand = max(1, height - bars.top - bars.bottom - minShift)
         for seed in seeds {
             for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
                 if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
-                    refined.append((result.value, shift, result.detailRatio,
+                    let evidencePenalty = bestEffort
+                        ? 1.5 * (1 - Double(result.bandHeight) / Double(maxBand))
+                        : 0
+                    refined.append((result.value + evidencePenalty, shift,
+                                    result.detailRatio,
                                     result.matchedDetailRatio))
                 }
             }

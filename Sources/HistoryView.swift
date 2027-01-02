@@ -17,6 +17,10 @@ struct HistoryView: View {
     /// actor: with many long images onAppear froze the push
     /// transition. Generation guard drops stale loads.
     @State private var loadGeneration = 0
+    /// False until the first scan lands: records starts empty, so
+    /// without this the empty-state card flashed on every open
+    /// before the real list replaced it.
+    @State private var hasLoaded = false
     private func reload() {
         loadGeneration += 1
         let generation = loadGeneration
@@ -24,7 +28,10 @@ struct HistoryView: View {
             let loaded = await Task.detached(priority: .userInitiated) {
                 SeamHistory.load()
             }.value
-            if generation == loadGeneration { records = loaded }
+            if generation == loadGeneration {
+                records = loaded
+                hasLoaded = true
+            }
         }
     }
 
@@ -38,7 +45,18 @@ struct HistoryView: View {
         ZStack {
             SeamBackdrop()
             Group {
-                if records.isEmpty {
+                if !hasLoaded {
+                    VStack(spacing: 14) {
+                        ProgressView()
+                            .tint(Color(red: 0.92, green: 0.36, blue: 0.62))
+                        Text("正在读取拼接记录…")
+                            .font(.seam(15)).foregroundStyle(SeamStyle.secondaryInk)
+                    }
+                    .padding(24)
+                    .seamCard(radius: 28)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 128)
+                } else if records.isEmpty {
                     ContentUnavailableView {
                         Label("还没有拼接记录", systemImage: "square.stack")
                             .foregroundStyle(LinearGradient(
@@ -179,7 +197,11 @@ struct HistoryView: View {
                 .buttonStyle(.plain)
                 Text("拼接历史").font(.seam(17)).foregroundStyle(SeamStyle.ink)
                 if !records.isEmpty {
-                    Text("\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(records.reduce(0) { $0 + $1.bytes }), countStyle: .file))")
+                    // While searching, the capsule counts what is on
+                    // screen, not the whole library.
+                    Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                         ? "\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(records.reduce(0) { $0 + $1.bytes }), countStyle: .file))"
+                         : "找到 \(filtered.count) 张")
                         .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 4)

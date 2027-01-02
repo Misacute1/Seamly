@@ -31,8 +31,35 @@ enum SeamBackgroundStore {
             .appendingPathComponent("custom-background.jpg")
     }
 
+    /// Decoded-image cache keyed by file size + mtime. Every
+    /// SeamBackdrop (home, history, settings) re-decoded the
+    /// 1600px background on each appearance; the push transition
+    /// paid that decode every time history opened.
+    private static var cached: (stamp: String, image: UIImage)?
+    private static let cacheLock = NSLock()
+
     static func load() -> UIImage? {
-        UIImage(contentsOfFile: fileURL.path)
+        let values = try? fileURL.resourceValues(
+            forKeys: [.fileSizeKey, .contentModificationDateKey])
+        guard let size = values?.fileSize,
+              let modified = values?.contentModificationDate else {
+            cacheLock.lock(); cached = nil; cacheLock.unlock()
+            return nil
+        }
+        let stamp = "\(size)|\(modified.timeIntervalSince1970)"
+        cacheLock.lock()
+        if let cached, cached.stamp == stamp {
+            let image = cached.image
+            cacheLock.unlock()
+            return image
+        }
+        cacheLock.unlock()
+        guard let image = UIImage(contentsOfFile: fileURL.path) else {
+            cacheLock.lock(); cached = nil; cacheLock.unlock()
+            return nil
+        }
+        cacheLock.lock(); cached = (stamp, image); cacheLock.unlock()
+        return image
     }
 
     @discardableResult
@@ -63,6 +90,7 @@ enum SeamBackgroundStore {
         guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { return false }
         do {
             try jpeg.write(to: fileURL, options: .atomic)
+            cacheLock.lock(); cached = nil; cacheLock.unlock()
             return true
         } catch {
             return false
@@ -71,6 +99,7 @@ enum SeamBackgroundStore {
 
     static func remove() {
         try? FileManager.default.removeItem(at: fileURL)
+        cacheLock.lock(); cached = nil; cacheLock.unlock()
     }
 }
 
