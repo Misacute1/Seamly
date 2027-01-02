@@ -96,6 +96,8 @@ struct HomeView: View {
                 }
                 if isWorking { progressOverlay }
             }
+            .sensoryFeedback(.success, trigger: resultURL)
+            .sensoryFeedback(.selection, trigger: selectedIDs.count)
             .environment(\.colorScheme, .light)
             .toolbar(.hidden, for: .navigationBar)
             .task { await refreshAndMaybeAutoStitch() }
@@ -223,7 +225,10 @@ struct HomeView: View {
                         if batch.assets.count >= 2 {
                             Text("\(batch.assets.count) 张")
                                 .font(.seam(12))
-                                .foregroundStyle(SeamStyle.secondaryInk)
+                                .foregroundStyle(LinearGradient(
+                                    colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                             Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                    startPoint: .leading, endPoint: .trailing))
                                 .padding(.horizontal, 8).padding(.vertical, 4)
                                 .glassEffect(.clear, in: .capsule)
                                 .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
@@ -950,7 +955,12 @@ struct HomeView: View {
             }
             guard !Task.isCancelled, generation == seamRenderGeneration else { return }
             let uiImage = UIImage(cgImage: rendered.image)
-            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else { return }
+            // Encode off the main actor: slider ticks re-encode the
+            // whole long image and froze the slider mid-drag.
+            let data = await Task.detached(priority: .userInitiated) {
+                format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData()
+            }.value
+            guard let data, !Task.isCancelled, generation == seamRenderGeneration else { return }
             // Overwrite the current result file: saving a fresh UUID
             // file per slider tick flooded history with near-identical
             // long images.
@@ -994,6 +1004,12 @@ struct HomeView: View {
                         startPoint: .topLeading, endPoint: .bottomTrailing))
                 ProgressView(value: progress).frame(width: 180)
                     .tint(Color(red: 0.92, green: 0.36, blue: 0.62))
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .leading, endPoint: .trailing))
                 Text(stage).font(.seam(15)).foregroundStyle(SeamStyle.ink)
                 Text("正在本机处理截图").font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
             }
@@ -1176,10 +1192,14 @@ struct HomeView: View {
         // Normalize like AutoSeamService: a stray stored value must
         // not save PNG bytes under a non-png extension.
         let format = outputType == "JPG" ? "JPG" : "PNG"
-        guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else {
-            throw SeamInputError.renderFailed
-        }
-        let url = try SeamHistory.save(data, fileExtension: format.lowercased())
+        // PNG-encoding a full long image on the main actor froze
+        // the progress overlay (and every tap) for seconds.
+        let url = try await Task.detached(priority: .userInitiated) {
+            guard let data = format == "JPG" ? uiImage.jpegData(compressionQuality: 1.0) : uiImage.pngData() else {
+                throw SeamInputError.renderFailed
+            }
+            return try SeamHistory.save(data, fileExtension: format.lowercased())
+        }.value
         sourceImages = Array(images[seamed.usedRange])
         seamShifts = seamed.shifts.map(Double.init)
         seamOriginalShifts = seamShifts

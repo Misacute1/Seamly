@@ -13,6 +13,21 @@ struct HistoryView: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
+    /// History scan (directory + image props per file) off the main
+    /// actor: with many long images onAppear froze the push
+    /// transition. Generation guard drops stale loads.
+    @State private var loadGeneration = 0
+    private func reload() {
+        loadGeneration += 1
+        let generation = loadGeneration
+        Task {
+            let loaded = await Task.detached(priority: .userInitiated) {
+                SeamHistory.load()
+            }.value
+            if generation == loadGeneration { records = loaded }
+        }
+    }
+
     private var filtered: [SeamRecord] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return records }
@@ -24,7 +39,15 @@ struct HistoryView: View {
             SeamBackdrop()
             Group {
                 if records.isEmpty {
-                    ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
+                    ContentUnavailableView {
+                        Label("还没有拼接记录", systemImage: "square.stack")
+                            .foregroundStyle(LinearGradient(
+                                colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                         Color(red: 0.58, green: 0.42, blue: 0.96)],
+                                startPoint: .leading, endPoint: .trailing))
+                    } description: {
+                        Text("完成的长图会保存在这里。")
+                    }
                         .padding(24)
                         .seamCard(radius: 28)
                         .padding(.horizontal, 20)
@@ -64,7 +87,7 @@ struct HistoryView: View {
                             ForEach(filtered) { record in
                                 Button { selected = record } label: {
                                     HStack(spacing: 14) {
-                                        HistoryThumbnail(url: record.url, revision: record.bytes)
+                                        HistoryThumbnail(url: record.url, revision: record.bytes, modified: record.date)
                                         .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12)
                                             .strokeBorder(LinearGradient(
@@ -109,7 +132,7 @@ struct HistoryView: View {
                                         } catch {
                                             statusText = "这张没删掉：\(error.localizedDescription)"
                                         }
-                                        records = SeamHistory.load()
+                                        reload()
                                     } label: { Label("删除", systemImage: "trash") }
                                 }
                             }
@@ -176,13 +199,13 @@ struct HistoryView: View {
             .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .onAppear { records = SeamHistory.load() }
+        .onAppear { reload() }
         .fullScreenCover(item: $selected) { record in
             HistoryDetailView(record: record,
                               onClose: { selected = nil },
                               onDelete: {
                                   try? SeamHistory.delete(record)
-                                  records = SeamHistory.load()
+                                  reload()
                                   selected = nil
                               },
                               onStatus: { statusText = $0 })
@@ -196,7 +219,7 @@ struct HistoryView: View {
                 for record in records {
                     do { try SeamHistory.delete(record) } catch { failed += 1 }
                 }
-                records = SeamHistory.load()
+                reload()
                 if failed > 0 { statusText = "有 \(failed) 张没删掉，还在列表里。" }
             }
             Button("取消", role: .cancel) {}
@@ -212,6 +235,9 @@ private struct HistoryThumbnail: View {
     /// same URL, and a task keyed on the URL alone kept showing
     /// the pre-adjust thumbnail in history.
     let revision: Int
+    /// mtime too: a seam-adjust overwrite with the same byte count
+    /// kept the stale thumbnail when keyed on size alone.
+    let modified: Date
     @State private var image: UIImage?
 
     var body: some View {
@@ -229,7 +255,7 @@ private struct HistoryThumbnail: View {
                 }
             }
         }
-        .task(id: "\(url.path)|\(revision)") {
+        .task(id: "\(url.path)|\(revision)|\(modified.timeIntervalSince1970)") {
             image = nil
             let decoded: UIImage? = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
@@ -298,7 +324,7 @@ private struct HistoryDetailView: View {
             .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .task(id: "\(record.url.path)|\(record.bytes)") {
+        .task(id: "\(record.url.path)|\(record.bytes)|\(record.date.timeIntervalSince1970)") {
             image = nil
             decodeFailed = false
             let decoded = await Task.detached(priority: .userInitiated) {

@@ -469,6 +469,8 @@ private final class PhotoViewport: UIScrollView {
         let oldZoom = zoomScale
         let oldFraction = hadFitted
             ? (contentOffset.y + contentInset.top) / max(contentSize.height, 1) : 0
+        let oldFractionX = hadFitted
+            ? (contentOffset.x + contentInset.left) / max(contentSize.width, 1) : 0
         fittedBounds = bounds.size
         setZoomScale(1, animated: false)
         contentInset = .zero
@@ -483,16 +485,24 @@ private final class PhotoViewport: UIScrollView {
         }
         contentSize = photo.frame.size
         centerPhoto()
-        if fillScreen {
+        if fillScreen && !hadFitted {
             // Centre the fill crop so both cropped edges share the overflow.
             contentOffset = CGPoint(x: max(-contentInset.left, (contentSize.width - bounds.width) / 2),
                                     y: max(-contentInset.top, (contentSize.height - bounds.height) / 2))
         } else if hadFitted {
+            // Fill-screen pages used to re-centre and drop zoom on
+            // every bounds change (rotation), losing the spot the
+            // user was reading; preserve like the long-image path.
             if oldZoom > 1.001 { setZoomScale(oldZoom, animated: false) }
             let maxY = max(-contentInset.top,
                            contentSize.height * zoomScale - bounds.height + contentInset.bottom)
+            let maxX = max(-contentInset.left,
+                           contentSize.width * zoomScale - bounds.width + contentInset.right)
             contentOffset = CGPoint(
-                x: -contentInset.left,
+                x: fillScreen
+                    ? min(maxX, max(-contentInset.left,
+                                    oldFractionX * contentSize.width * zoomScale - contentInset.left))
+                    : -contentInset.left,
                 y: min(maxY, max(-contentInset.top,
                                   oldFraction * contentSize.height * zoomScale - contentInset.top)))
         } else {

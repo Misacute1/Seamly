@@ -44,6 +44,10 @@ enum SeamEngine {
         }
 
         var shifts: [Int] = []
+        // Pair shifts from the recording DP pass, reused by the
+        // segment fallback below instead of re-running every pair's
+        // full candidate search (variants included) a second time.
+        var precomputedRecordingShifts: [Int?]? = nil
         if align, recording {
             // Recording frames are one continuous scroll: collect every
             // pair's candidate peaks first, then choose the whole shift
@@ -52,12 +56,15 @@ enum SeamEngine {
             // no candidates at all.
             guard var previous = signature(images[0]) else { throw SeamInputError.renderFailed }
             var allCandidates: [[(shift: Int, score: Double)]] = []
+            var pairShifts: [Int?] = []
             for index in 1..<images.count {
                 guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
-                allCandidates.append(
-                    estimateCandidates(previous, current, relaxed: true, bestEffort: true).peaks)
+                let candidates = estimateCandidates(previous, current, relaxed: true, bestEffort: true)
+                allCandidates.append(candidates.peaks)
+                pairShifts.append(candidates.shift)
                 previous = current
             }
+            precomputedRecordingShifts = pairShifts
             // A lone first frame whose best peak still scores badly is
             // the picker transition, not page content: drop it.
             var start = 0
@@ -96,9 +103,18 @@ enum SeamEngine {
                 guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
                 // The first pair gets one relaxed retry: losing it drops
                 // the top screenshot of the whole batch (reported 3/4).
-                let shift = estimateShift(previous, current)
-                    ?? ((recording || (index == 1 && keepFirstIfBroken))
-                        ? estimateShift(previous, current, relaxed: true, bestEffort: recording) : nil)
+                // Recording pairs were already searched (relaxed +
+                // bestEffort, variants merged) for the DP pass; the
+                // identical search here only burned time on the
+                // fallback path. A nil there is nil here too.
+                let shift: Int?
+                if recording, let precomputed = precomputedRecordingShifts {
+                    shift = precomputed[index - 1]
+                } else {
+                    shift = estimateShift(previous, current)
+                        ?? ((index == 1 && keepFirstIfBroken)
+                            ? estimateShift(previous, current, relaxed: true) : nil)
+                }
                 if let shift {
                     segmentShifts.append(shift)
                 } else {
@@ -331,7 +347,7 @@ enum SeamEngine {
 
     // MARK: - Alignment matching
     //
-    // The matcher works on a narrow grayscale signature plus an edge map.
+    // The matcher works on a narrow RGB signature plus an edge map.
     // Fixed bars (status bar, title/search header, tab bar) are detected from
     // rows that stay identical between the two screenshots and are excluded
     // from both sides of the comparison. The score is a capped, edge-weighted
@@ -402,6 +418,8 @@ enum SeamEngine {
                  max(bars.bottom, Int(Double(height) * 0.125))),
                 (bars.top, min(bars.bottom, Int(Double(height) * 0.09))),
                 (min(bars.top, Int(Double(height) * 0.16)), bars.bottom),
+                (min(bars.top, Int(Double(height) * 0.16)),
+                 min(bars.bottom, Int(Double(height) * 0.09))),
                 (0, 0),
             ]
             for variant in variants
@@ -462,6 +480,32 @@ enum SeamEngine {
         if shrunkTop.top != bars.top {
             let retry = attempt(shrunkTop, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: shrunkTop) }
+        }
+        // Both ends over-detected at once (blank bands under the
+        // header AND above the tab bar): each single-side shrink
+        // above still caps the reachable shift below the true step
+        // (synthetic 2868 shot, bars 745/473: single shrinks reach
+        // 1763/1835, combined reaches 2050). Retry both capped.
+        let shrunkBoth = (top: min(bars.top, Int(Double(height) * 0.16)),
+                          bottom: min(bars.bottom, Int(Double(height) * 0.09)))
+        if shrunkBoth.top != bars.top || shrunkBoth.bottom != bars.bottom {
+            let retry = attempt(shrunkBoth, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: shrunkBoth) }
+        }
+        // Single-side expansion: expanding both ends can shrink the
+        // scoring band below usable detail when only one end is
+        // translucent chrome and the other is real content.
+        let expandedTop = (top: max(bars.top, Int(Double(height) * 0.16)),
+                           bottom: bars.bottom)
+        if expandedTop.top != bars.top {
+            let retry = attempt(expandedTop, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: expandedTop) }
+        }
+        let expandedBottom = (top: bars.top,
+                              bottom: max(bars.bottom, Int(Double(height) * 0.125)))
+        if expandedBottom.bottom != bars.bottom {
+            let retry = attempt(expandedBottom, relaxed: relaxed, bestEffort: bestEffort)
+            if retry.shift != nil { return mergedWeak(retry, baseBars: expandedBottom) }
         }
         // Recording last resort: bar detection itself can be the
         // failure (translucent chrome over a light list reads as
@@ -706,10 +750,19 @@ enum SeamEngine {
         for y in 0..<height {
             let row = y * a.width
             var total = 0
+            // Per-channel diff, not gray: hue-only content rows
+            // (coloured avatars/icons with identical mean gray)
+            // read as identical in gray, so the detected bar
+            // extended deep into content and capped the reachable
+            // shift (synthetic: chrome 300 + hue band detected as
+            // top 745 in gray, 314 in RGB).
             for x in 0..<a.width {
-                total += abs(Int(a.gray[row + x]) - Int(b.gray[row + x]))
+                let ai = (row + x) * 3
+                total += abs(Int(a.rgb[ai]) - Int(b.rgb[ai]))
+                    + abs(Int(a.rgb[ai + 1]) - Int(b.rgb[ai + 1]))
+                    + abs(Int(a.rgb[ai + 2]) - Int(b.rgb[ai + 2]))
             }
-            rowDiff[y] = Double(total) / Double(a.width)
+            rowDiff[y] = Double(total) / Double(a.width * 3)
         }
         // Smooth over ~21 rows so single particle rows do not break a bar.
         let window = max(5, (height / 140) | 1)
@@ -767,7 +820,6 @@ enum SeamEngine {
     }
 
     private struct Signature {
-        let gray: [UInt8]
         /// Interleaved RGB, 3 bytes per sample pixel. Colour separates
         /// repeated list rows whose avatars/icons differ only in hue —
         /// in grayscale those rows alias to peaks one row apart and the
@@ -803,11 +855,8 @@ enum SeamEngine {
             return true
         }
         guard drawn else { return nil }
-        var gray = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
         var rgb = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 3)
         for p in 0..<(sampleWidth * sampleHeight) {
-            let r = Int(rgba[p * 4]), g = Int(rgba[p * 4 + 1]), b = Int(rgba[p * 4 + 2])
-            gray[p] = UInt8((r + g + b) / 3)
             rgb[p * 3] = rgba[p * 4]
             rgb[p * 3 + 1] = rgba[p * 4 + 1]
             rgb[p * 3 + 2] = rgba[p * 4 + 2]
@@ -832,7 +881,7 @@ enum SeamEngine {
                 edges[p] = UInt8(min(255, dx + dy))
             }
         }
-        return Signature(gray: gray, rgb: rgb, edges: edges, width: sampleWidth, height: sampleHeight)
+        return Signature(rgb: rgb, edges: edges, width: sampleWidth, height: sampleHeight)
     }
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int,
