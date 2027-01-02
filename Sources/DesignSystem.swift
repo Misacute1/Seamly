@@ -246,7 +246,10 @@ struct SeamBackdrop: View {
                     // not pull transparent edges into the corners.
                     .scaleEffect(1.10 + blur / 160)
                     .blur(radius: blur)
-                Color.white.opacity(0.24)
+                // Veil scales with frost: at blur 0 the fixed
+                // 0.24 white wash greyed the user's original
+                // picture for no readability gain.
+                Color.white.opacity(0.08 + blur / 40 * 0.20)
             } else {
                 Color(white: 0.97)
                 Circle()

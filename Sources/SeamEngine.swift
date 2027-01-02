@@ -665,16 +665,29 @@ enum SeamEngine {
         let minShift = bestEffort ? 0 : 1
         guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
 
-        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2)?.value
+        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2, detail: false)?.value
         if let sameScore, sameScore < 0.8, !bestEffort {
             return ShiftCandidates(shift: 0, peaks: [(0, sameScore)])
         }
 
+        // Evidence penalty (recording only), applied to the coarse
+        // ranking too: seed selection on raw scores let short-band
+        // alias peaks crowd the true peak out of the seed list
+        // before refinement ever scored it. Coefficient 5 (was
+        // 1.5, refined only): synthetic periodic-list sequences
+        // with per-frame noise + a changed block went 0/28 exact
+        // DP shifts at 1.5-4 to 11/28 at 5, while varied-content
+        // large-step sequences stayed 24/24 at every coefficient.
+        let maxBand = max(1, height - bars.top - bars.bottom - minShift)
+        func evidencePenalty(bandHeight: Int) -> Double {
+            bestEffort ? 5.0 * (1 - Double(bandHeight) / Double(maxBand)) : 0
+        }
         var coarse: [(score: Double, shift: Int)] = []
         coarse.reserveCapacity((maxShift - minShift) / 2 + 1)
         for shift in stride(from: minShift, through: maxShift, by: 2) {
-            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4, columnStep: 2) {
-                coarse.append((result.value, shift))
+            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4, columnStep: 2, detail: false) {
+                coarse.append((result.value
+                    + evidencePenalty(bandHeight: result.bandHeight), shift))
             }
         }
         coarse.sort { $0.score < $1.score }
@@ -687,25 +700,19 @@ enum SeamEngine {
         }
 
         var refined: [(score: Double, shift: Int, detailRatio: Double, matched: Double)] = []
-        // Evidence penalty (recording only): a larger shift is
-        // scored over a shorter band, so on periodic-row lists an
-        // alias peak one period further out averages over fewer
-        // rows, dodges the avatar-cycle mismatches the true peak
-        // includes, and scores *below* the true peak (synthetic
-        // identical-row regression: greedy exact 11/30 without,
-        // 16/30 with a 1.5 penalty; varied-content cases stayed
-        // 24/24). Charge for the missing band fraction so peaks
-        // compete on comparable evidence. Screenshot batches keep
-        // raw scores: their reliability gate already rejects
-        // ambiguous aliases instead of committing to one.
-        let maxBand = max(1, height - bars.top - bars.bottom - minShift)
+        // A larger shift is scored over a shorter band, so on
+        // periodic-row lists an alias peak one period further out
+        // averages over fewer rows, dodges the mismatches the true
+        // peak includes, and scores *below* the true peak. Charge
+        // for the missing band fraction (see coarse ranking above)
+        // so peaks compete on comparable evidence. Screenshot
+        // batches keep raw scores: their reliability gate already
+        // rejects ambiguous aliases instead of committing to one.
         for seed in seeds {
             for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
                 if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
-                    let evidencePenalty = bestEffort
-                        ? 1.5 * (1 - Double(result.bandHeight) / Double(maxBand))
-                        : 0
-                    refined.append((result.value + evidencePenalty, shift,
+                    refined.append((result.value
+                        + evidencePenalty(bandHeight: result.bandHeight), shift,
                                     result.detailRatio,
                                     result.matchedDetailRatio))
                 }
@@ -1054,7 +1061,7 @@ enum SeamEngine {
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int,
                               bars: (top: Int, bottom: Int), rowStep: Int,
-                              columnStep: Int = 1) -> MatchScore? {
+                              columnStep: Int = 1, detail: Bool = true) -> MatchScore? {
         let height = a.height
         let overlap = height - shift
         // b rows [lo, hi) are compared with a rows [lo + shift, hi + shift).
@@ -1070,7 +1077,7 @@ enum SeamEngine {
         // inner loop is the hot path for large batches.
         var total: Int64 = 0
         var weightSum: Int64 = 0
-        var detail = 0
+        var detailCount = 0
         var matchedDetail = 0
         var samples = 0
         a.rgb.withUnsafeBufferPointer { aRGB in
@@ -1095,8 +1102,11 @@ enum SeamEngine {
                         + abs(Int(aRGB[ai * 3 + 2]) - Int(bRGB[bi * 3 + 2]))
                     let tone = min(48, channelDiff / 3)
                     let gradient = min(48, abs(aEdge - bEdge))
-                    if edge > 16 {
-                        detail += 1
+                    // Coarse/static passes read only the value;
+                    // counting detail there was dead work in the
+                    // hottest loop (~1400 shifts per pair).
+                    if detail, edge > 16 {
+                        detailCount += 1
                         // Per-pixel value (10*tone + 7*gradient)/10 < 6:
                         // this detail sample actually aligns.
                         if 10 * tone + 7 * gradient < 60 { matchedDetail += 1 }
@@ -1108,9 +1118,9 @@ enum SeamEngine {
         }}}}
         guard weightSum > 0, samples > 0 else { return nil }
         return MatchScore(value: Double(total) / (10.0 * Double(weightSum)),
-                          detailRatio: Double(detail) / Double(samples),
+                          detailRatio: Double(detailCount) / Double(samples),
                           bandHeight: hi - lo,
-                          matchedDetailRatio: detail > 0
-                              ? Double(matchedDetail) / Double(detail) : 0)
+                          matchedDetailRatio: detailCount > 0
+                              ? Double(matchedDetail) / Double(detailCount) : 0)
     }
 }

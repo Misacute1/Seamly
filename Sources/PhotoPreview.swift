@@ -184,6 +184,7 @@ struct SeamResultPreviewView: View {
     @State private var chromeVisible = true
     @State private var showSeams = false
     @State private var alertText: String?
+    @State private var isSavingToPhotos = false
 
     var body: some View {
         // Edge-to-edge: no GeometryReader/fixed safe-area frame (see
@@ -235,9 +236,11 @@ struct SeamResultPreviewView: View {
                                 }
                                 .buttonStyle(.plain)
                                 Button { Task { await saveToPhotos(fileURL) } } label: {
-                                    ResultToolbarLabel(title: "保存到照片", icon: "arrow.down.to.line")
+                                    ResultToolbarLabel(title: isSavingToPhotos ? "保存中…" : "保存到照片",
+                                                       icon: "arrow.down.to.line", loading: isSavingToPhotos)
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(isSavingToPhotos)
                             }
                             Button {
                                 withAnimation(.easeInOut(duration: 0.2)) { showSeams.toggle() }
@@ -267,6 +270,9 @@ struct SeamResultPreviewView: View {
     }
 
     private func saveToPhotos(_ url: URL) async {
+        guard !isSavingToPhotos else { return }
+        isSavingToPhotos = true
+        defer { isSavingToPhotos = false }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             alertText = "没有照片图库的添加权限，请在系统设置中允许保存。"
@@ -288,16 +294,23 @@ struct SeamResultPreviewView: View {
 struct ResultToolbarLabel: View {
     let title: String
     let icon: String
+    var loading = false
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-            Text(title).font(.seam(15))
+            if loading {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+            }
+            // Three capsules （分享/保存到照片/删除） at fixed size
+            // overflowed narrow screens; let the text shrink a
+            // touch instead of pushing a capsule off-edge.
+            Text(title).font(.seam(15)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(.black.opacity(0.88))
         .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 13)
-        .fixedSize()
         .glassEffect(.clear.interactive(), in: Capsule())
         .overlay {
             Capsule().strokeBorder(

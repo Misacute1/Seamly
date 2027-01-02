@@ -8,6 +8,7 @@ struct HomeView: View {
     @StateObject private var batch = ScreenshotBatchStore()
     @State private var manualSelection: [PhotosPickerItem] = []
     @State private var isWorking = false
+    @State private var isSavingToPhotos = false
     @State private var stage = ""
     @State private var resultImage: UIImage?
     @State private var resultURL: URL?
@@ -845,7 +846,10 @@ struct HomeView: View {
                     340 * image.size.height / max(image.size.width, 1))))
                 .background(Color.white.opacity(0.18))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.black.opacity(0.08), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(
+                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.45),
+                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.45)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                 Button { previewRoute = SeamPreviewRoute(content: .seamed(image, resultURL, seamDetail)) } label: {
                     Label("全屏", systemImage: "arrow.up.left.and.arrow.down.right")
                         .font(.seam(13))
@@ -866,9 +870,11 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     Button { Task { await saveToPhotos(resultURL) } } label: {
-                        GlassActionLabel(title: "保存到照片", icon: "arrow.down.to.line")
+                        GlassActionLabel(title: isSavingToPhotos ? "保存中…" : "保存到照片",
+                                         icon: "arrow.down.to.line", loading: isSavingToPhotos)
                     }
                     .buttonStyle(.plain)
+                    .disabled(isSavingToPhotos)
                 }
             }
         }
@@ -1034,7 +1040,9 @@ struct HomeView: View {
             } catch {
                 // Silent failure left the slider moving with no
                 // preview change and no explanation.
-                if !Task.isCancelled { showError(error) }
+                // Generation too: a stale render's error alerted
+                // over a fresh stitch that had already succeeded.
+                if !Task.isCancelled, generation == seamRenderGeneration { showError(error) }
                 return
             }
             guard !Task.isCancelled, generation == seamRenderGeneration else { return }
@@ -1316,6 +1324,12 @@ struct HomeView: View {
     }
 
     private func saveToPhotos(_ url: URL) async {
+        // Rapid taps queued one Photos save per tap (the auth
+        // prompt / performChanges await left the button live),
+        // filling the library with identical long images.
+        guard !isSavingToPhotos else { return }
+        isSavingToPhotos = true
+        defer { isSavingToPhotos = false }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             alertTitle = "无法保存"

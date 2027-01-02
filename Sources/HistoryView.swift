@@ -333,6 +333,7 @@ private struct HistoryDetailView: View {
     // whole long image on every chrome toggle / re-render.
     @State private var image: UIImage?
     @State private var decodeFailed = false
+    @State private var isSavingToPhotos = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -348,9 +349,11 @@ private struct HistoryDetailView: View {
             if chromeVisible {
             HStack(spacing: 10) {
                 Button { Task { await save() } } label: {
-                    ResultToolbarLabel(title: "保存到照片", icon: "arrow.down.to.line")
+                    ResultToolbarLabel(title: isSavingToPhotos ? "保存中…" : "保存到照片",
+                                       icon: "arrow.down.to.line", loading: isSavingToPhotos)
                 }
                 .buttonStyle(.plain)
+                .disabled(isSavingToPhotos)
                 ShareLink(item: record.url) {
                     ResultToolbarLabel(title: "分享", icon: "square.and.arrow.up")
                 }
@@ -391,6 +394,9 @@ private struct HistoryDetailView: View {
     }
 
     private func save() async {
+        guard !isSavingToPhotos else { return }
+        isSavingToPhotos = true
+        defer { isSavingToPhotos = false }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             statusText = "没有照片图库的添加权限，请在系统设置中允许保存。"
