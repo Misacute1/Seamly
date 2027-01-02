@@ -47,6 +47,9 @@ struct HistoryView: View {
         // back empty. Every token must appear somewhere instead.
         let tokens = trimmed
             .replacingOccurrences(of: "×", with: "x")
+            // "1320*2868" is how dimensions get typed on a plain
+            // keyboard; only the ×/x forms matched before.
+            .replacingOccurrences(of: "*", with: "x")
             .split(whereSeparator: { $0.isWhitespace }).map(String.init)
         return records.filter { record in
             tokens.allSatisfy { record.searchText.contains($0) }

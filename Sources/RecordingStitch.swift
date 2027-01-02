@@ -104,8 +104,15 @@ enum RecordingStitch {
     /// deleted the live session — every later frame wrote into a
     /// deleted directory and the rest of the recording was lost.
     static var isRecordingLive: Bool {
+        // Only stages a running broadcast actually reports count
+        // as live. "launched" is written in init, before the user
+        // even confirms the picker: cancelling the picker left a
+        // fresh launched heartbeat next to an older unfinished
+        // session, and pendingSession() then refused to stitch
+        // that recording for the whole foreground visit.
         guard let beat = heartbeat(), beat.age <= 15,
-              beat.stage != "finished" else { return false }
+              ["started", "recording", "paused", "frame-write-failed"]
+                .contains(beat.stage) else { return false }
         return sessions().contains { !$0.finished }
     }
 
@@ -131,7 +138,14 @@ enum RecordingStitch {
         }
         for session in all.reversed() {
             let stale = Date().timeIntervalSince(session.modified) > 20
-            guard session.finished || stale else { continue }
+            // An older session still settling (unfinished, not
+            // yet stale) blocks newer ones: skipping it stitched
+            // the newer recording first, then the older one
+            // overwrote its result once it went stale — the
+            // exact reversal oldest-first was meant to prevent.
+            // The foreground poll waits on hasFreshUnfinishedSession,
+            // so this resolves within the stale window.
+            guard session.finished || stale else { return nil }
             if session.frames.count >= 2 {
                 return PendingSession(directory: session.dir, frameURLs: session.frames)
             }

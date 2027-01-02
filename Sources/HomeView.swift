@@ -389,7 +389,11 @@ struct HomeView: View {
                                     .foregroundStyle(SeamStyle.secondaryInk)
                                     .padding(.horizontal, 8).padding(.vertical, 2)
                                     .glassEffect(.clear, in: .capsule)
-                                    .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                                    .overlay(Capsule().strokeBorder(
+                                        LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                                Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                       startPoint: .leading, endPoint: .trailing),
+                                        lineWidth: 1))
                             }
                         }
                     }
@@ -658,7 +662,10 @@ struct HomeView: View {
                 .font(.seam(13))
                 .disabled(isWorking)
             }
-            .padding(.horizontal, 4)
+            // Same liquid-glass card as the picker row above; the
+            // status line floated bare on the backdrop before.
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .seamCard(radius: 16)
         }
         .onAppear { recordingStatus = recordingStatusText() }
     }

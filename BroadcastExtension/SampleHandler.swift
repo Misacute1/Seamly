@@ -110,6 +110,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
         pausedAt = nil
         pendingLock.unlock()
         container = SeamlyAppGroup.container
+        // Clear any previous session first: with the container
+        // unavailable, finished was already reset to false above
+        // and sessionDir still pointed at the last recording, so
+        // incoming buffers would have written frames into that
+        // old session directory.
+        sessionDir = nil
+        stopHeartbeatTimer()
         guard let container else {
             finishBroadcastWithError(NSError(
                 domain: "com.seamly.yeye.broadcast", code: 1,

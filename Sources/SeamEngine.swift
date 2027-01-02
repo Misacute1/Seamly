@@ -522,7 +522,20 @@ enum SeamEngine {
                 if let best = merged.map(\.score).min(), best <= 1.5 { break }
             }
             merged.sort { $0.score < $1.score }
-            var peaks = Array(merged.prefix(16))
+            // Prune to distinct peaks before taking 16: a variant
+            // peak replacing a merged one can land within the
+            // separation of another merged peak (simulated: 118
+            // replacing 100 next to 130, separation 26), so the
+            // prefix held two near-duplicate candidates and a
+            // genuinely distinct peak further down was crowded
+            // out of the DP pool.
+            let separation = max(18, height / 110)
+            var peaks: [(shift: Int, score: Double)] = []
+            for peak in merged
+            where !peaks.contains(where: { abs($0.shift - peak.shift) < separation }) {
+                peaks.append(peak)
+                if peaks.count == 16 { break }
+            }
             // The greedy shift must stay a DP candidate (same guard
             // as attemptShift): sixteen lower-scoring variant alias
             // peaks could push it out of the prefix, and DP then

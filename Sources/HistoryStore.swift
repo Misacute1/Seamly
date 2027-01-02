@@ -30,7 +30,8 @@ struct SeamRecord: Identifiable, Equatable {
         // Chinese/slash date forms too: the abbreviated form is
         // locale-dependent ("Jan 2, 2027" on an English system),
         // so typing "1月2日" or "2027/1/2" never matched anything.
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let parts = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute], from: date)
         // Local ISO date, built from local components:
         // Date.ISO8601FormatStyle defaults to GMT, so a record
         // saved at 00:30 local (UTC+8) carried yesterday's ISO
@@ -38,7 +39,16 @@ struct SeamRecord: Identifiable, Equatable {
         // "2027-01-01" wrongly matched.
         let iso = String(format: "%04d-%02d-%02d",
                          parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-        let chineseDate = "\(parts.year ?? 0)年\(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.year ?? 0)/\(parts.month ?? 0)/\(parts.day ?? 0)"
+        // Zero-padded forms and the 24h clock time too: typing
+        // "01月02日" / "2027/01/02" never matched the unpadded
+        // forms, and the abbreviated date's time is locale-shaped
+        // (00:30 renders as 上午12:30), so "00:30" found nothing.
+        let chineseDate = "\(parts.year ?? 0)年\(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.year ?? 0)/\(parts.month ?? 0)/\(parts.day ?? 0) "
+            + String(format: "%04d年%02d月%02d日 %02d月%02d日 %04d/%02d/%02d %02d:%02d",
+                     parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
+                     parts.month ?? 0, parts.day ?? 0,
+                     parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
+                     parts.hour ?? 0, parts.minute ?? 0)
         // Compact WxH form too: typing "1320x2868" / "1320×2868"
         // never matched the spaced "1320 × 2868" display form.
         // Full-width digits/letters fold to half-width on both
