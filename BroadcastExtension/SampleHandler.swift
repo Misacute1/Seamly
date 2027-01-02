@@ -437,7 +437,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 .cropped(to: scaled.extent)
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
 
+            // Re-check ownership at commit time: rendering above
+            // takes real time, and a finish + new broadcast can
+            // land meanwhile. Committing then incremented the
+            // *new* session's frame count/index and wrote this
+            // frame into the old session's directory under the
+            // new session's index. Same for a pause or the cap
+            // arriving mid-render.
             pendingLock.lock()
+            guard sessionGeneration == generation, !finished,
+                  pausedAt == nil, frameCount < Self.maxFrames else {
+                pendingLock.unlock()
+                return
+            }
             frameCount += 1
             nextFrameIndex += 1
             let index = nextFrameIndex
@@ -599,7 +611,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private static func signature(_ image: CIImage, context: CIContext) -> [UInt8] {
         let width = 48
         let scale = CGFloat(width) / max(image.extent.width, 1)
-        let tiny = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        // Cap the signature height at 192 like the main app:
+        // a tall narrow source scaled to 48 wide kept its full
+        // aspect height (100x100000 -> 48x48000), and rendering
+        // that in the extension budget just to reject static
+        // frames risked a jetsam. Phone frames (48x104) are
+        // under the cap and unchanged.
+        let scaleY = min(scale, 192 / max(image.extent.height, 1))
+        let tiny = image.transformed(by: CGAffineTransform(scaleX: scale, y: scaleY))
         guard let cgImage = context.createCGImage(tiny, from: tiny.extent) else { return [] }
         let height = max(1, cgImage.height)
         // RGB, not gray (see RecordingStitch.signature): hue-only

@@ -293,7 +293,13 @@ enum RecordingStitch {
 
     private static func signature(_ image: CGImage) -> [UInt8] {
         let width = 48
-        let height = max(1, width * image.height / max(1, image.width))
+        // Cap the signature height: it scaled with aspect, so a
+        // tall narrow frame (100x100000) allocated a 48x48000
+        // signature (2.3M pixels) just to answer "did it move".
+        // Phone frames are 48x104, far under the cap, so their
+        // static check is unchanged; extreme frames squash
+        // vertically, which the mean-diff check tolerates.
+        let height = min(192, max(1, width * image.height / max(1, image.width)))
         // RGB, not gray: hue-only changes (red/green avatars at
         // equal luminance, gray diff ~0) read as static in gray
         // and real scroll frames were dropped as duplicates.

@@ -146,7 +146,12 @@ struct HomeView: View {
             .onChange(of: backgroundPickerItem) { _, item in
                 guard let item else { return }
                 Task {
+                    // A slow first pick must not overwrite a
+                    // second pick that already saved: check this
+                    // pick is still the current one before saving,
+                    // not just before clearing/alerting below.
                     if let data = try? await item.loadTransferable(type: Data.self),
+                       backgroundPickerItem == item,
                        SeamBackgroundStore.save(data) {
                         customBackgroundRevision += 1
                     } else if backgroundPickerItem == item {
@@ -619,6 +624,25 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isWorking)
+                    .overlay(alignment: .topLeading) {
+                        if manualSelection.count >= 2 {
+                            // Count badge: the subtitle alone was easy
+                            // to miss once the clear button appeared.
+                            Text("\(manualSelection.count)")
+                                .font(.seam(12))
+                                .foregroundStyle(.white)
+                                .frame(minWidth: 22, minHeight: 22)
+                                .background(LinearGradient(
+                                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                             Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: Capsule())
+                                .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 1))
+                                .padding(10)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     if !manualSelection.isEmpty {
                         Button {
                             manualSelection = []

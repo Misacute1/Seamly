@@ -51,8 +51,12 @@ struct HistoryView: View {
             // keyboard; only the ×/x forms matched before.
             .replacingOccurrences(of: "*", with: "x")
             // Thousand separators ("1,320x2,868") never matched
-            // the separator-free search text.
-            .replacingOccurrences(of: ",", with: "")
+            // the separator-free search text. Strip only commas
+            // followed by exactly three digits: stripping every
+            // comma turned a decimal-comma size ("3,2mb") into
+            // "32mb", which matches nothing.
+            .replacingOccurrences(of: ",(?=\\d{3}(\\D|$))", with: "",
+                                  options: .regularExpression)
             .split(whereSeparator: { $0.isWhitespace }).map(String.init)
         return records.filter { record in
             tokens.allSatisfy { record.searchText.contains($0) }

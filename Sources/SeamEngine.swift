@@ -686,7 +686,17 @@ enum SeamEngine {
             if let shift = base.shift,
                !peaks.contains(where: { $0.shift == shift }),
                let own = merged.first(where: { $0.shift == shift }) {
-                peaks[peaks.count - 1] = own
+                // Append while the pool has room: replacing the
+                // last peak unconditionally threw away a distinct
+                // DP candidate even when only a handful were in
+                // the pool (simulated: 5 peaks + greedy became 5,
+                // not 6). Only a full pool trades its weakest
+                // candidate for the greedy shift.
+                if peaks.count < 16 {
+                    peaks.append(own)
+                } else if !peaks.isEmpty {
+                    peaks[peaks.count - 1] = own
+                }
                 peaks.sort { $0.score < $1.score }
             }
             return ShiftCandidates(shift: base.shift, peaks: peaks)
