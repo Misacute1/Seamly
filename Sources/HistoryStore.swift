@@ -8,28 +8,6 @@ struct SeamRecord: Identifiable, Equatable {
     let width: Int
     let height: Int
     var id: String { url.lastPathComponent }
-    /// Precomputed once at load; formatting the date inside the
-    /// search filter re-ran DateFormatter work for every record on
-    /// every keystroke / re-render. (Was a computed property, so
-    /// the formatting still ran on every filter pass.)
-    let searchText: String
-
-    init(url: URL, date: Date, bytes: Int, width: Int, height: Int) {
-        self.url = url
-        self.date = date
-        self.bytes = bytes
-        self.width = width
-        self.height = height
-        // Lowercased once here so the search filter is a plain
-        // contains; localizedStandardContains re-ran locale
-        // folding over every record on every keystroke. The ISO
-        // date is included because the abbreviated form never
-        // matches a typed "2027-01-02"; tall records also answer
-        // to 长图, matching the badge in the list.
-        let iso = date.formatted(.iso8601.year().month().day())
-        let tall = width > 0 && height > width * 2 ? " 长图" : ""
-        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(width) × \(height)\(tall)".lowercased()
-    }
 }
 
 enum SeamHistory {
@@ -53,12 +31,7 @@ enum SeamHistory {
                 try? fm.moveItem(at: legacy.appendingPathComponent(name), to: dst)
             }
         }
-        // Only remove the legacy folder once it is empty: a name
-        // collision or failed move leaves files behind, and removing
-        // the folder would delete those records for good.
-        if ((try? fm.contentsOfDirectory(atPath: legacy.path)) ?? []).isEmpty {
-            try? fm.removeItem(at: legacy)
-        }
+        try? fm.removeItem(at: legacy)
     }
 
     static func save(_ data: Data, fileExtension: String) throws -> URL {

@@ -34,8 +34,7 @@ struct SeamResult {
 
 enum SeamEngine {
     static func combine(_ images: [CGImage], align: Bool,
-                        keepFirstIfBroken: Bool = true,
-                        recording: Bool = false) throws -> SeamResult {
+                        keepFirstIfBroken: Bool = true) throws -> SeamResult {
         guard images.count >= 2 else { throw SeamInputError.notEnoughImages }
         let width = images[0].width
         let height = images[0].height
@@ -44,46 +43,6 @@ enum SeamEngine {
         }
 
         var shifts: [Int] = []
-        // Pair shifts from the recording DP pass, reused by the
-        // segment fallback below instead of re-running every pair's
-        // full candidate search (variants included) a second time.
-        var precomputedRecordingShifts: [Int?]? = nil
-        if align, recording {
-            // Recording frames are one continuous scroll: collect every
-            // pair's candidate peaks first, then choose the whole shift
-            // sequence by dynamic programming with velocity continuity.
-            // Falls through to the segment logic below if any pair has
-            // no candidates at all.
-            guard var previous = signature(images[0]) else { throw SeamInputError.renderFailed }
-            var allCandidates: [[(shift: Int, score: Double)]] = []
-            var pairShifts: [Int?] = []
-            for index in 1..<images.count {
-                guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
-                let candidates = estimateCandidates(previous, current, relaxed: true, bestEffort: true)
-                allCandidates.append(candidates.peaks)
-                pairShifts.append(candidates.shift)
-                previous = current
-            }
-            precomputedRecordingShifts = pairShifts
-            // A lone first frame whose best peak still scores badly is
-            // the picker transition, not page content: drop it.
-            var start = 0
-            // Only drop when the next pair is clean by comparison: a
-            // picker transition is followed by a good match, while a
-            // fast first scroll scores badly on every pair and
-            // dropping it loses the top of the page for nothing.
-            if images.count > 2, let firstBest = allCandidates.first?.map(\.score).min(),
-               let secondBest = allCandidates.dropFirst().first?.map(\.score).min(),
-               firstBest > 14, secondBest < firstBest * 0.6 {
-                start = 1
-            }
-            if let sequence = sequenceShifts(Array(allCandidates[start...])) {
-                let range = start..<images.count
-                var result = try render(Array(images[range]), shifts: sequence)
-                result.usedRange = range
-                return result
-            }
-        }
         if align {
             // Stream signatures pairwise: only the previous signature stays
             // in memory, so a 15-20 shot batch does not retain every
@@ -103,18 +62,9 @@ enum SeamEngine {
                 guard let current = signature(images[index]) else { throw SeamInputError.renderFailed }
                 // The first pair gets one relaxed retry: losing it drops
                 // the top screenshot of the whole batch (reported 3/4).
-                // Recording pairs were already searched (relaxed +
-                // bestEffort, variants merged) for the DP pass; the
-                // identical search here only burned time on the
-                // fallback path. A nil there is nil here too.
-                let shift: Int?
-                if recording, let precomputed = precomputedRecordingShifts {
-                    shift = precomputed[index - 1]
-                } else {
-                    shift = estimateShift(previous, current)
-                        ?? ((index == 1 && keepFirstIfBroken)
-                            ? estimateShift(previous, current, relaxed: true) : nil)
-                }
+                let shift = estimateShift(previous, current)
+                    ?? (index == 1 && keepFirstIfBroken
+                        ? estimateShift(previous, current, relaxed: true) : nil)
                 if let shift {
                     segmentShifts.append(shift)
                 } else {
@@ -128,30 +78,6 @@ enum SeamEngine {
             segments.append((segmentStart..<images.count, segmentShifts))
             if segments.count == 1 {
                 shifts = segments[0].shifts
-            } else if recording {
-                // Recording frames are one continuous scroll: dropping to
-                // the longest segment loses the top of the page (reported
-                // twice: 5/9 kept, search box and first rows missing).
-                // Join every segment in order; a broken seam stacks the
-                // next frame whole, repeating at most that seam's overlap
-                // instead of losing content. A lone first frame is the
-                // picker transition, drop it.
-                var start = 0
-                if segments.first?.range == 0..<1, segments.count > 1 { start = 1 }
-                var joined: [Int] = []
-                for segment in segments[start...] {
-                    if !joined.isEmpty || (start > 0 && segment.range.lowerBound > 1) {
-                        // Never stack a whole frame (repeats a full
-                        // screen at the tail); reuse the last known
-                        // scroll step as the seam estimate.
-                        joined.append(joined.last ?? segment.shifts.first ?? height * 2 / 3)
-                    }
-                    joined.append(contentsOf: segment.shifts)
-                }
-                let range = start..<images.count
-                var result = try render(Array(images[range]), shifts: joined)
-                result.usedRange = range
-                return result
             } else {
                 let usable = segments.filter { $0.range.count >= 2 }
                 var chosen: (range: Range<Int>, shifts: [Int])? = nil
@@ -191,12 +117,7 @@ enum SeamEngine {
     }
 
     static func render(_ images: [CGImage], shifts: [Int]) throws -> SeamResult {
-        guard let first = images.first, shifts.count == images.count - 1,
-              shifts.allSatisfy({ $0 >= 0 }),
-              images.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
-            throw SeamInputError.renderFailed
-        }
-        let width = first.width
+        let width = images[0].width
         let height = images[0].height
         var offsets = [0]
         for shift in shifts { offsets.append(offsets.last! + shift) }
@@ -211,62 +132,16 @@ enum SeamEngine {
             throw SeamInputError.renderFailed
         }
         context.interpolationQuality = .none
-        // A seam shift beyond one screen (manual seam adjust, or a
-        // stacked whole frame) leaves a gap band between slices.
-        // Fill white first: untouched premultiplied pixels are
-        // transparent, which JPEG export renders black.
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: outputHeight))
-        // Put each seam inside the actual overlap where the two frames
-        // already agree best (blank row / identical content), instead
-        // of the geometric midpoint, which could cut through a text
-        // line or a translucent fixed bar and leave a ghost slice.
-        var seams: [Int] = []
-        // Signatures are only needed when optimalSeam will actually
-        // scan the overlap (shift > 0 and overlap > 32); static
-        // seams, whole-frame stacks and tiny overlaps take the
-        // midpoint path. Computing a full-height signature for
-        // every frame regardless wasted a downscale render per
-        // image on every manual seam-adjust tick.
-        var previousSignature: Signature? = nil
-        var previousIndex = -1
-        for index in shifts.indices {
-            let shift = shifts[index]
-            let needsScan = shift > 0 && height - shift > 32
-            if needsScan, previousIndex != index {
-                previousSignature = signature(images[index])
-                previousIndex = index
-            }
-            let currentSignature = needsScan ? signature(images[index + 1]) : nil
-            // Seams must advance monotonically in output coordinates.
-            // Each optimal seam is picked inside its own overlap
-            // [shift, height], but with small scroll steps the first
-            // seam can sit near the bottom of its frame while the
-            // next sits near the top of its frame; the middle image's
-            // slice then inverts (start > end) and render threw
-            // renderFailed on an otherwise good stitch (reproduced:
-            // height 1920, shifts 100/100, seams 1824/196). Bound
-            // each seam below by the previous seam's output position.
-            // Clamp to the frame: a shift past one screen height
-            // (seam slider +800) pushed the seam past the frame end
-            // and render threw renderFailed on a valid adjustment.
-            let lowerBound = min(height, index == 0 ? shift
-                : max(shift, min(height, seams[index - 1] - shifts[index - 1] + 1)))
-            if needsScan, let previousSignature, let currentSignature {
-                seams.append(optimalSeam(previousSignature, currentSignature,
-                                         shift: shift, height: height,
-                                         lowerBound: lowerBound))
-            } else {
-                seams.append(max(lowerBound,
-                                 midpointSeam(shift: shift, height: height)))
-            }
-            // The next seam's "previous" is this seam's current
-            // frame; keep it only when it was actually computed.
-            previousSignature = currentSignature
-            previousIndex = currentSignature == nil ? -1 : index + 1
+        // Put each seam inside the actual overlap, away from its edges and
+        // from the usual fixed bars when the overlap is large enough.
+        let seams = shifts.map { shift -> Int in
+            let overlap = height - shift
+            if overlap <= 0 { return height }
+            let margin = min(Int(Double(height) * 0.05), overlap / 4)
+            return min(height, max(shift, (shift + margin + height - margin) / 2))
         }
         for index in images.indices {
-            let start = index == 0 ? 0 : max(0, seams[index - 1] - shifts[index - 1])
+            let start = index == 0 ? 0 : seams[index - 1] - shifts[index - 1]
             let end = index == images.count - 1 ? height : seams[index]
             if end == start { continue }
             guard start >= 0, end > start, end <= height,
@@ -280,74 +155,9 @@ enum SeamEngine {
         return SeamResult(image: result, shifts: shifts)
     }
 
-    private static func midpointSeam(shift: Int, height: Int) -> Int {
-        let overlap = height - shift
-        if overlap <= 0 { return height }
-        let margin = min(Int(Double(height) * 0.05), overlap / 4)
-        return min(height, max(shift, (shift + margin + height - margin) / 2))
-    }
-
-    /// Seam row (in the first frame's coordinates) minimising the
-    /// smoothed row difference inside the overlap. Rows where fixed
-    /// chrome overlays one frame but not the other differ strongly,
-    /// so the seam naturally avoids them when the overlap allows.
-    private static func optimalSeam(_ a: Signature, _ b: Signature,
-                                    shift: Int, height: Int,
-                                    lowerBound: Int) -> Int {
-        let overlap = height - shift
-        guard shift > 0, overlap > 32 else {
-            return max(lowerBound, midpointSeam(shift: shift, height: height))
-        }
-        let margin = min(Int(Double(height) * 0.05), overlap / 4)
-        let lo = max(shift + margin, lowerBound)
-        let hi = height - margin
-        guard hi > lo else {
-            return min(height, max(lowerBound,
-                                   midpointSeam(shift: shift, height: height)))
-        }
-        // Band-sized diff array and every-other-column sampling:
-        // the seam only needs the blank band's location, and the
-        // full-width/full-height pass ran per seam per slider tick
-        // during manual seam adjustment. Stride-2 sampling picks
-        // the same band (synthetic check: seam within 2 rows).
-        var rowDiff = [Double](repeating: 0, count: hi - lo)
-        let columns = stride(from: 0, to: a.width, by: 2)
-        let columnCount = (a.width + 1) / 2
-        for y in lo..<hi {
-            let aRow = y * a.width
-            let bRow = (y - shift) * b.width
-            var total = 0
-            for x in columns {
-                let ai = (aRow + x) * 3
-                let bi = (bRow + x) * 3
-                total += abs(Int(a.rgb[ai]) - Int(b.rgb[bi]))
-                    + abs(Int(a.rgb[ai + 1]) - Int(b.rgb[bi + 1]))
-                    + abs(Int(a.rgb[ai + 2]) - Int(b.rgb[bi + 2]))
-            }
-            rowDiff[y - lo] = Double(total) / Double(columnCount * 3)
-        }
-        // Smooth over ~21 rows so the seam sits in a blank band,
-        // not on a single accidentally-matching row inside text.
-        let half = 10
-        var prefix = [Double](repeating: 0, count: hi - lo + 1)
-        for i in 0..<(hi - lo) { prefix[i + 1] = prefix[i] + rowDiff[i] }
-        var bestY = (lo + hi) / 2
-        var bestValue = Double.greatestFiniteMagnitude
-        for y in stride(from: lo, to: hi, by: 2) {
-            let from = max(lo, y - half) - lo
-            let to = min(hi, y + half) - lo
-            let value = (prefix[to] - prefix[from]) / Double(to - from)
-            if value < bestValue {
-                bestValue = value
-                bestY = y
-            }
-        }
-        return bestY
-    }
-
     // MARK: - Alignment matching
     //
-    // The matcher works on a narrow RGB signature plus an edge map.
+    // The matcher works on a narrow grayscale signature plus an edge map.
     // Fixed bars (status bar, title/search header, tab bar) are detected from
     // rows that stay identical between the two screenshots and are excluded
     // from both sides of the comparison. The score is a capped, edge-weighted
@@ -359,113 +169,12 @@ enum SeamEngine {
         let value: Double
         let detailRatio: Double
         let bandHeight: Int
-        /// Fraction of detail samples (edge in either frame) whose
-        /// per-pixel difference is small. A true peak aligns nearly
-        /// every text/icon edge; an alias peak on a white-dominant
-        /// periodic list scores low overall (white matches white)
-        /// while a fifth of its detail samples disagree outright.
-        let matchedDetailRatio: Double
     }
 
-    /// One pair's distinct candidate peaks, best score first. Recording
-    /// sequences pick a path through these with velocity continuity
-    /// instead of committing to each pair's greedy best peak.
-    private struct ShiftCandidates {
-        let shift: Int?
-        let peaks: [(shift: Int, score: Double)]
-    }
-
-    private static func estimateShift(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> Int? {
-        estimateCandidates(a, b, relaxed: relaxed, bestEffort: bestEffort).shift
-    }
-
-    private static func estimateCandidates(_ a: Signature, _ b: Signature, relaxed: Bool = false, bestEffort: Bool = false) -> ShiftCandidates {
+    private static func estimateShift(_ a: Signature, _ b: Signature, relaxed: Bool = false) -> Int? {
         let height = a.height
         let bars = fixedBars(a, b)
-        // Recording DP is only as good as its candidate peaks. A weak
-        // pass (best score > 6) may be missing the true peak that a
-        // different chrome exclusion would find, so merge peaks from
-        // the variants instead of committing to one pass alone —
-        // including when a retry below is the pass that succeeded
-        // (previously that path returned its peaks unmerged).
-        // Scores from a variant that excludes more chrome are not
-        // directly comparable: excluding rows can only lower the
-        // score, so charge a penalty for the extra excluded
-        // fraction before merging, or expanded-bars alias peaks
-        // systematically beat true peaks in the DP.
-        // Bar-variant passes overlap heavily (the weak-merge
-        // variants re-ran the expanded/shrunk passes the retry
-        // chain had just computed). Each pass is a full coarse
-        // scan, so memoise per (bars, relaxed, bestEffort) for
-        // this pair; results are identical, just not recomputed.
-        var attemptCache: [String: ShiftCandidates] = [:]
-        func attempt(_ bars: (top: Int, bottom: Int),
-                     relaxed: Bool, bestEffort: Bool) -> ShiftCandidates {
-            let key = "\(bars.top),\(bars.bottom),\(relaxed),\(bestEffort)"
-            if let cached = attemptCache[key] { return cached }
-            let result = attemptShift(a, b, bars: bars,
-                                      relaxed: relaxed, bestEffort: bestEffort)
-            attemptCache[key] = result
-            return result
-        }
-        func mergedWeak(_ base: ShiftCandidates,
-                        baseBars: (top: Int, bottom: Int)) -> ShiftCandidates {
-            let weak = (base.peaks.map(\.score).min() ?? .infinity) > 6
-            guard bestEffort, weak else { return base }
-            var merged = base.peaks
-            // Include the originally detected bars and the
-            // single-side expansions: when a retry variant is the
-            // weak pass that succeeded, the original pass's peaks
-            // (which only failed the reliability bar, not the
-            // search) were never merged, and when the first pass
-            // succeeds weakly the single-side expansions never ran
-            // at all. Either way the DP candidate pool missed peaks
-            // a different chrome exclusion had already found.
-            let variants: [(top: Int, bottom: Int)] = [
-                bars,
-                (max(bars.top, Int(Double(height) * 0.16)),
-                 max(bars.bottom, Int(Double(height) * 0.125))),
-                (max(bars.top, Int(Double(height) * 0.16)), bars.bottom),
-                (bars.top, max(bars.bottom, Int(Double(height) * 0.125))),
-                (bars.top, min(bars.bottom, Int(Double(height) * 0.09))),
-                (min(bars.top, Int(Double(height) * 0.16)), bars.bottom),
-                (min(bars.top, Int(Double(height) * 0.16)),
-                 min(bars.bottom, Int(Double(height) * 0.09))),
-                (bars.top, max(bars.bottom, Int(Double(height) * 0.09))),
-                (max(bars.top, Int(Double(height) * 0.10)), bars.bottom),
-                (max(bars.top, Int(Double(height) * 0.10)),
-                 max(bars.bottom, Int(Double(height) * 0.09))),
-                (bars.top, max(bars.bottom, Int(Double(height) * 0.36))),
-                (0, 0),
-            ]
-            for variant in variants
-            where variant.top != baseBars.top || variant.bottom != baseBars.bottom {
-                let extra = attempt(variant, relaxed: true, bestEffort: true)
-                let penalty = max(0, Double((variant.top + variant.bottom)
-                    - (baseBars.top + baseBars.bottom)) / Double(height)) * 6
-                for peak in extra.peaks {
-                    let adjusted = (shift: peak.shift, score: peak.score + penalty)
-                    if let i = merged.firstIndex(where: { abs($0.shift - adjusted.shift) < max(18, height / 110) }) {
-                        if adjusted.score < merged[i].score { merged[i] = adjusted }
-                    } else {
-                        merged.append(adjusted)
-                    }
-                }
-                // Early stop: once a variant has produced a strong
-                // peak (≤3, well under every reliability bar), the
-                // DP already has a trustworthy candidate; running
-                // the remaining bar variants only adds alias peaks
-                // at a full coarse scan each (up to 11 scans per
-                // weak pair). Weak pairs with no strong peak still
-                // run every variant exactly as before.
-                if let best = merged.map(\.score).min(), best <= 3 { break }
-            }
-            merged.sort { $0.score < $1.score }
-            return ShiftCandidates(shift: base.shift,
-                                   peaks: Array(merged.prefix(12)))
-        }
-        let first = attempt(bars, relaxed: relaxed, bestEffort: bestEffort)
-        if first.shift != nil { return mergedWeak(first, baseBars: bars) }
+        if let shift = attemptShift(a, b, bars: bars, relaxed: relaxed) { return shift }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
         // the header look like content, so blurred overlay rows pollute the
@@ -476,149 +185,30 @@ enum SeamEngine {
         let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
         if expanded.top != bars.top || expanded.bottom != bars.bottom {
-            let retry = attempt(expanded, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: expanded) }
+            return attemptShift(a, b, bars: expanded, relaxed: relaxed)
         }
-        // Opposite failure: the bottom bar is over-detected (white list
-        // rows above the tab bar look identical), which shrinks the
-        // reachable shift range below the true scroll step and breaks
-        // the seam (measured: bottom 473 capped shift at 1928, true
-        // shift 2092, seam stacked with repeated chrome). Retry with
-        // the bottom exclusion capped at a plausible tab-bar height.
-        let shrunk = (top: bars.top,
-                      bottom: min(bars.bottom, Int(Double(height) * 0.09)))
-        if shrunk.bottom != bars.bottom {
-            let retry = attempt(shrunk, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: shrunk) }
-        }
-        // Mirror failure at the top, previously missing: a blank band
-        // under the header that is identical in both shots (white
-        // page top, empty chat area) extends the detected top bar
-        // deep into the content (synthetic: chrome 300 + blank band
-        // detected as top 745 on a 2868 shot), which caps the
-        // reachable shift below the true scroll step and the seam
-        // breaks or lands on an alias. Retry with the top exclusion
-        // capped at a plausible chrome height; same reliability bar.
-        let shrunkTop = (top: min(bars.top, Int(Double(height) * 0.16)),
-                         bottom: bars.bottom)
-        if shrunkTop.top != bars.top {
-            let retry = attempt(shrunkTop, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: shrunkTop) }
-        }
-        // Both ends over-detected at once (blank bands under the
-        // header AND above the tab bar): each single-side shrink
-        // above still caps the reachable shift below the true step
-        // (synthetic 2868 shot, bars 745/473: single shrinks reach
-        // 1763/1835, combined reaches 2050). Retry both capped.
-        let shrunkBoth = (top: min(bars.top, Int(Double(height) * 0.16)),
-                          bottom: min(bars.bottom, Int(Double(height) * 0.09)))
-        if shrunkBoth.top != bars.top || shrunkBoth.bottom != bars.bottom {
-            let retry = attempt(shrunkBoth, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: shrunkBoth) }
-        }
-        // Single-side expansion: expanding both ends can shrink the
-        // scoring band below usable detail when only one end is
-        // translucent chrome and the other is real content.
-        let expandedTop = (top: max(bars.top, Int(Double(height) * 0.16)),
-                           bottom: bars.bottom)
-        if expandedTop.top != bars.top {
-            let retry = attempt(expandedTop, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: expandedTop) }
-        }
-        let expandedBottom = (top: bars.top,
-                              bottom: max(bars.bottom, Int(Double(height) * 0.125)))
-        if expandedBottom.bottom != bars.bottom {
-            let retry = attempt(expandedBottom, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: expandedBottom) }
-        }
-        // Minimum-chrome variants: a translucent tab bar over a
-        // scrolling list detects as bottom=0, so overlay rows
-        // pollute the scoring band and the true peak scores ~20.
-        // The 12.5% expansion above excludes them but also caps
-        // the reachable shift below a large scroll step (synthetic
-        // 2868 shot, chrome 300/240, shift 2100: expanded caps at
-        // 2043, a 9% bottom floor reaches 2143 and the true peak
-        // scores 0). Same for a translucent header at 10%.
-        let minBottom = (top: bars.top,
-                         bottom: max(bars.bottom, Int(Double(height) * 0.09)))
-        if minBottom.bottom != bars.bottom {
-            let retry = attempt(minBottom, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: minBottom) }
-        }
-        let minTop = (top: max(bars.top, Int(Double(height) * 0.10)),
-                      bottom: bars.bottom)
-        if minTop.top != bars.top {
-            let retry = attempt(minTop, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: minTop) }
-        }
-        let minBoth = (top: max(bars.top, Int(Double(height) * 0.10)),
-                       bottom: max(bars.bottom, Int(Double(height) * 0.09)))
-        if minBoth.top != bars.top || minBoth.bottom != bars.bottom {
-            let retry = attempt(minBoth, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: minBoth) }
-        }
-        // Keyboard-up screenshots: the keyboard is ~35% of the
-        // height and identical in both shots, but fixedBars caps
-        // the bottom bar at 18%, so keyboard rows pollute the
-        // scoring band and every shift fails (synthetic 2868
-        // shot, 1000px keyboard: shifts 300-1200 all nil at the
-        // capped exclusion, all exact with a 36% bottom
-        // exclusion; unrelated keyboard shots still nil).
-        let keyboardBottom = (top: bars.top,
-                              bottom: max(bars.bottom, Int(Double(height) * 0.36)))
-        if keyboardBottom.bottom != bars.bottom {
-            let retry = attempt(keyboardBottom, relaxed: relaxed, bestEffort: bestEffort)
-            if retry.shift != nil { return mergedWeak(retry, baseBars: keyboardBottom) }
-        }
-        // Recording last resort: bar detection itself can be the
-        // failure (translucent chrome over a light list reads as
-        // content, or white rows read as chrome). A broken seam here
-        // falls into segment-join, which reuses the previous scroll
-        // step and repeats a chunk at the tail. One no-exclusion
-        // best-effort pass finds the true peak far more often than
-        // the reused step does. Screenshot batches keep the strict
-        // bar so unrelated shots still break into segments.
-        if bestEffort {
-            let last = attempt((top: 0, bottom: 0), relaxed: true, bestEffort: true)
-            return mergedWeak(last, baseBars: (top: 0, bottom: 0))
-        }
-        return ShiftCandidates(shift: nil, peaks: first.peaks)
+        return nil
     }
 
     private static func attemptShift(_ a: Signature, _ b: Signature,
                                      bars: (top: Int, bottom: Int),
-                                     relaxed: Bool = false,
-                                     bestEffort: Bool = false) -> ShiftCandidates {
+                                     relaxed: Bool = false) -> Int? {
         let height = a.height
         let minBand = max(64, height / 28)
         // The visible content overlap must leave a usable band between the
         // fixed header of the second shot and the fixed footer of the first.
         let maxShift = height - bars.top - bars.bottom - minBand
-        // Small screenshot scrolls (a few text lines) are real
-        // shifts; the old floor (35px on a 2868-tall shot) made
-        // them unmatchable and broke the batch into segments.
-        // Even the 17px floor left 2-15px scrolls unmatched: the
-        // true peak sat below the search range, the best in-range
-        // peak was an alias the reliability gate rightly rejected,
-        // and the batch broke. Synthetic regression (2868-tall
-        // varied/hue lists): floor 2 hits 2-15px exactly, static
-        // pairs still return 0 via sameScore, unrelated pairs
-        // still return nil. Floor 1 (build87): a 1px scroll was
-        // still unmatched at floor 2; synthetic 1px shifts on
-        // three seeds hit exactly at floor 1, static still 0,
-        // unrelated still nil.
-        let minShift = bestEffort ? 0 : 1
-        guard maxShift > minShift else { return ShiftCandidates(shift: nil, peaks: []) }
+        let minShift = max(24, height / 80)
+        guard maxShift > minShift else { return nil }
 
-        let sameScore = score(a, b, shift: 0, bars: bars, rowStep: 2)?.value
-        if let sameScore, sameScore < 0.8, !bestEffort {
-            return ShiftCandidates(shift: 0, peaks: [(0, sameScore)])
+        if let same = score(a, b, shift: 0, bars: bars, rowStep: 2), same.value < 0.8 {
+            return 0
         }
 
         var coarse: [(score: Double, shift: Int)] = []
         coarse.reserveCapacity((maxShift - minShift) / 2 + 1)
         for shift in stride(from: minShift, through: maxShift, by: 2) {
-            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4, columnStep: 2) {
+            if let result = score(a, b, shift: shift, bars: bars, rowStep: 4) {
                 coarse.append((result.value, shift))
             }
         }
@@ -628,219 +218,28 @@ enum SeamEngine {
         var seeds: [Int] = []
         for candidate in coarse where !seeds.contains(where: { abs($0 - candidate.shift) < peakSeparation }) {
             seeds.append(candidate.shift)
-            if seeds.count == 16 { break }
+            if seeds.count == 8 { break }
         }
 
-        var refined: [(score: Double, shift: Int, detailRatio: Double, matched: Double)] = []
-        // Evidence penalty (recording only): a larger shift is
-        // scored over a shorter band, so on periodic-row lists an
-        // alias peak one period further out averages over fewer
-        // rows, dodges the avatar-cycle mismatches the true peak
-        // includes, and scores *below* the true peak (synthetic
-        // identical-row regression: greedy exact 11/30 without,
-        // 16/30 with a 1.5 penalty; varied-content cases stayed
-        // 24/24). Charge for the missing band fraction so peaks
-        // compete on comparable evidence. Screenshot batches keep
-        // raw scores: their reliability gate already rejects
-        // ambiguous aliases instead of committing to one.
-        let maxBand = max(1, height - bars.top - bars.bottom - minShift)
+        var refined: [(score: Double, shift: Int, detailRatio: Double)] = []
         for seed in seeds {
-            for shift in max(minShift, seed - 4)...min(maxShift, seed + 4) {
+            for shift in max(minShift, seed - 3)...min(maxShift, seed + 3) {
                 if let result = score(a, b, shift: shift, bars: bars, rowStep: 1) {
-                    let evidencePenalty = bestEffort
-                        ? 1.5 * (1 - Double(result.bandHeight) / Double(maxBand))
-                        : 0
-                    refined.append((result.value + evidencePenalty, shift,
-                                    result.detailRatio,
-                                    result.matchedDetailRatio))
+                    refined.append((result.value, shift, result.detailRatio))
                 }
             }
         }
         refined.sort { $0.score < $1.score }
-        guard let best = refined.first else { return ShiftCandidates(shift: nil, peaks: []) }
-        // Distinct candidate peaks for sequence-level selection.
-        var peaks: [(shift: Int, score: Double)] = []
-        for candidate in refined where candidate.detailRatio > 0.003
-            && !peaks.contains(where: { abs($0.shift - candidate.shift) < peakSeparation }) {
-            peaks.append((candidate.shift, candidate.score))
-            if peaks.count == 12 { break }
-        }
-        // The greedy best must always be a DP candidate: the detail
-        // filter above can drop it on low-detail frames, leaving DP
-        // to choose among strictly worse alias peaks.
-        if !peaks.contains(where: { abs($0.shift - best.shift) < peakSeparation }) {
-            peaks.append((best.shift, best.score))
-            peaks.sort { $0.score < $1.score }
-        }
-        // Static means really static: loadFrames already drops
-        // near-duplicates at a 1.2 mean-diff bar, and a slow
-        // 30px scroll on a white list scores same-y around
-        // 1.5-2.5. The old 2.5 bar called that static, returned
-        // shift 0, and silently ate the scroll step every pair.
-        if bestEffort, let sameScore, sameScore < 1.2 {
-            // Identical frames on a periodic-row list also match
-            // perfectly at alias shifts (one row period apart), and
-            // DP continuity alone preferred a smooth alias over the
-            // true static 0, repeating a whole chunk at the tail
-            // (synthetic periodic sequence: tail picked 960/960
-            // instead of 0/0). sameScore near zero is direct
-            // evidence the frames did not move, so discount the
-            // zero peak in proportion to how static they are; the
-            // discount fades to nothing at the 1.2 threshold, where
-            // a slow scroll is still possible. Applies whether the
-            // zero peak came from the refined list or is added here.
-            let discounted = sameScore - max(0, 1.2 - sameScore) * 4
-            for index in peaks.indices where peaks[index].shift == 0 {
-                peaks[index].score = min(peaks[index].score, discounted)
-            }
-            if !peaks.contains(where: { $0.shift == 0 }) {
-                peaks.append((0, discounted))
-            }
-            peaks.sort { $0.score < $1.score }
-        }
+        guard let best = refined.first else { return nil }
         let second = refined.first(where: { abs($0.shift - best.shift) >= peakSeparation })?.score
             ?? .greatestFiniteMagnitude
         let margin = second - best.score
-        // A low overall score alone is not proof on white-dominant
-        // periodic lists: when the true shift is beyond the
-        // reachable range (scroll step too large for the chrome
-        // exclusion) or the shots are unrelated, an alias peak one
-        // row-period away scores 3-4 with a clear margin, because
-        // white matches white. Its detail samples still disagree
-        // ~20% of the time, while a true peak aligns ~all of them
-        // (synthetic regression: alias/unrelated matched ratio
-        // 0.76-0.82, true peaks 0.99+ even at JPEG q40; a pair
-        // with a changed block scores >4.5 overall, so gating
-        // only sub-4.5 peaks leaves those untouched). Rejecting
-        // the alias also lets the bar-variant retries run, which
-        // found the true peak in the large-step case.
-        // The gate now extends to sub-9 peaks (build84 synthetic
-        // regression, 2868-tall periodic list): beyond-reach alias
-        // scored 5.11 with matched 0.40 and unrelated shots 3.64 /
-        // 0.46, while a true peak with a 150px changed block scored
-        // 5.20 with matched 0.98 — the changed block's interior has
-        // no edges, so detail alignment stays near-perfect. An
-        // alias in the 4.5-9 band with a big margin previously
-        // passed the first reliability clause ungated. Peaks at 9+
-        // stay ungated: JPEG true peaks (9.1 measured) and large
-        // changed regions (300px block: 10.8 / matched 0.81) live
-        // there and are guarded by the separation clause instead.
-        let detailAligned = best.score >= 9.0
-            || (best.score >= 4.5 ? best.matched >= 0.85
-                                  : best.matched >= 0.88)
-        let reliable = detailAligned
-            && ((best.score < 9.0 && best.detailRatio > 0.012
+        let reliable = (best.score < 9.0 && best.detailRatio > 0.012
                         && (margin > 2.2 || second > best.score * 1.35 + 0.8))
             || (best.score < 4.5 && best.detailRatio > 0.008 && margin > 1.0)
             || (relaxed && best.score < 7.0 && best.detailRatio > 0.01
-                && margin > 0.8 && best.matched >= 0.85)
-            // JPEG screenshots score higher at the true peak (measured
-            // 9.1) while false peaks sit at 26+; a huge separation is
-            // reliable even above the absolute score bar.
-            || (best.score < 12.0 && best.detailRatio > 0.012
-                && second > best.score * 1.8))
-        if reliable { return ShiftCandidates(shift: best.shift, peaks: peaks) }
-        // Recording sequence: frames are known consecutive scroll steps,
-        // so the best-scoring peak is the shift even when repeated rows
-        // make the margin small. Rejecting it breaks the chain and the
-        // segment logic used to drop the top of the page. A wrong-by-
-        // one-row peak costs one row; a break costs whole screens.
-        if bestEffort, let sameScore, sameScore < 1.2 {
-            // Static tail frame: greedy callers must get 0, not an
-            // alias row peak (that repeats a chunk at the tail).
-            // Peaks still carry the alternatives for sequence DP.
-            return ShiftCandidates(shift: 0, peaks: peaks)
-        }
-        if bestEffort, best.detailRatio > 0.003 {
-            return ShiftCandidates(shift: best.shift, peaks: peaks)
-        }
-        return ShiftCandidates(shift: nil, peaks: peaks)
-    }
-
-    /// Recording sequence selection: dynamic programming over each
-    /// pair's candidate peaks. Cost is the match score plus a velocity
-    /// continuity term, 1.5·|log((shift+40)/(prev+40))| — scroll steps
-    /// change smoothly frame to frame, so an alias peak one repeated
-    /// row away loses to the true peak even when their scores tie.
-    /// Second-order states (prev, current) also penalise acceleration
-    /// changes: a flick decelerates smoothly, it does not jump one
-    /// row faster then one row slower. On synthetic alias-tie
-    /// sequences this raised exact-shift accuracy 38.5% -> 43.9%
-    /// over the first-order DP. Greedy per-pair picking cannot use
-    /// any of this information.
-    private static func sequenceShifts(_ candidates: [[(shift: Int, score: Double)]]) -> [Int]? {
-        guard !candidates.isEmpty, candidates.allSatisfy({ !$0.isEmpty }) else { return nil }
-        // Soft-cap each pair's score contribution: a blurred /
-        // transition pair where every peak scores 18+ is nearly
-        // uninformative, yet uncapped it dominates the DP cost and
-        // forces continuity sacrifices on the clean pairs around
-        // it. Above 14 the score still counts, at quarter weight,
-        // so a genuinely separated peak keeps its advantage.
-        func capped(_ score: Double) -> Double {
-            score <= 14 ? score : 14 + (score - 14) * 0.25
-        }
-        func continuity(_ shift: Int, _ prev: Int) -> Double {
-            var term = 1.5 * abs(log(Double(shift + 40) / Double(prev + 40)))
-            // Decelerating (incl. stopping at the tail) is natural;
-            // uncapped, the penalty made DP pick an alias row peak
-            // over a true static 0 and repeat the tail. Cap only
-            // the slow-down direction.
-            if shift < prev { term = min(term, 2.0) }
-            return term
-        }
-        if candidates.count == 1 {
-            return [candidates[0].min(by: { $0.score < $1.score })!.shift]
-        }
-        // State: (index into candidates[i-1], index into candidates[i]).
-        var costs: [Int: Double] = [:]
-        for (prevIndex, prev) in candidates[0].enumerated() {
-            for (index, candidate) in candidates[1].enumerated() {
-                costs[prevIndex * 64 + index] = capped(prev.score) + capped(candidate.score)
-                    + continuity(candidate.shift, prev.shift)
-            }
-        }
-        var backs: [[Int: Int]] = []
-        if candidates.count > 2 {
-            for layer in 2..<candidates.count {
-                var nextCosts: [Int: Double] = [:]
-                var nextBack: [Int: Int] = [:]
-                for (prevIndex, prev) in candidates[layer - 1].enumerated() {
-                    for (index, candidate) in candidates[layer].enumerated() {
-                        var bestCost = Double.greatestFiniteMagnitude
-                        var bestPrevPrev = 0
-                        for (prevPrevIndex, prevPrev) in candidates[layer - 2].enumerated() {
-                            guard let base = costs[prevPrevIndex * 64 + prevIndex] else { continue }
-                            let accel = 0.9 * abs(
-                                log(Double(candidate.shift + 40) / Double(prev.shift + 40))
-                                - log(Double(prev.shift + 40) / Double(prevPrev.shift + 40)))
-                            let cost = base + capped(candidate.score)
-                                + continuity(candidate.shift, prev.shift)
-                                + min(accel, 2.5)
-                            if cost < bestCost {
-                                bestCost = cost
-                                bestPrevPrev = prevPrevIndex
-                            }
-                        }
-                        nextCosts[prevIndex * 64 + index] = bestCost
-                        nextBack[prevIndex * 64 + index] = bestPrevPrev
-                    }
-                }
-                costs = nextCosts
-                backs.append(nextBack)
-            }
-        }
-        guard let bestState = costs.min(by: { $0.value < $1.value })?.key else { return nil }
-        var prevIndex = bestState / 64
-        var index = bestState % 64
-        var shifts = [candidates[candidates.count - 1][index].shift,
-                      candidates[candidates.count - 2][prevIndex].shift]
-        for layer in stride(from: backs.count - 1, through: 0, by: -1) {
-            let prevPrevIndex = backs[layer][prevIndex * 64 + index] ?? 0
-            shifts.append(candidates[layer][prevPrevIndex].shift)
-            index = prevIndex
-            prevIndex = prevPrevIndex
-        }
-        return shifts.reversed()
+                && margin > 0.8)
+        return reliable ? best.shift : nil
     }
 
     /// Detects fixed top/bottom bars: rows that are (nearly) identical at the
@@ -852,19 +251,10 @@ enum SeamEngine {
         for y in 0..<height {
             let row = y * a.width
             var total = 0
-            // Per-channel diff, not gray: hue-only content rows
-            // (coloured avatars/icons with identical mean gray)
-            // read as identical in gray, so the detected bar
-            // extended deep into content and capped the reachable
-            // shift (synthetic: chrome 300 + hue band detected as
-            // top 745 in gray, 314 in RGB).
             for x in 0..<a.width {
-                let ai = (row + x) * 3
-                total += abs(Int(a.rgb[ai]) - Int(b.rgb[ai]))
-                    + abs(Int(a.rgb[ai + 1]) - Int(b.rgb[ai + 1]))
-                    + abs(Int(a.rgb[ai + 2]) - Int(b.rgb[ai + 2]))
+                total += abs(Int(a.gray[row + x]) - Int(b.gray[row + x]))
             }
-            rowDiff[y] = Double(total) / Double(a.width * 3)
+            rowDiff[y] = Double(total) / Double(a.width)
         }
         // Smooth over ~21 rows so single particle rows do not break a bar.
         let window = max(5, (height / 140) | 1)
@@ -884,69 +274,48 @@ enum SeamEngine {
 
         let badLimit = max(24, height / 64)
         var top = 0
-        var topFound = false
         var bad = 0
         for y in 0..<Int(Double(height) * 0.26) {
             if diff(at: y) < 5.0 {
                 top = y
-                topFound = true
                 bad = 0
             } else {
                 bad += 1
-                // A bar must start at the edge: without this break a
-                // lone identical blank band deep in the content (both
-                // shots white there) was accepted as the top bar and
-                // excluded ~640 content rows from matching.
-                if bad > badLimit { break }
+                if bad > badLimit && top > height * 3 / 100 { break }
             }
         }
         var bottom = 0
-        var bottomFound = false
         bad = 0
         for y in stride(from: height - 1, through: Int(Double(height) * 0.82), by: -1) {
             if diff(at: y) < 5.0 {
                 bottom = height - 1 - y
-                bottomFound = true
                 bad = 0
             } else {
                 bad += 1
-                if bad > badLimit { break }
+                if bad > badLimit && bottom > height * 2 / 100 { break }
             }
         }
-        // Margin only extends a detected bar. Adding it when no bar
-        // was found excluded real content rows at both ends and
-        // shrank the reachable shift range for no reason.
         let margin = max(12, height / 120)
-        return (topFound ? min(Int(Double(height) * 0.26), top + margin) : 0,
-                bottomFound ? min(Int(Double(height) * 0.18), bottom + margin) : 0)
+        return (min(Int(Double(height) * 0.26), top + margin),
+                min(Int(Double(height) * 0.18), bottom + margin))
     }
 
     private struct Signature {
-        /// Interleaved RGB, 3 bytes per sample pixel. Colour separates
-        /// repeated list rows whose avatars/icons differ only in hue —
-        /// in grayscale those rows alias to peaks one row apart and the
-        /// seam lands a whole row off (measured on periodic-row lists:
-        /// grayscale greedy missed most seams, RGB + sequence DP hit
-        /// them; real screenshots unchanged 1278/1613/2093/1099).
-        let rgb: [UInt8]
+        let gray: [UInt8]
         let edges: [UInt8]
         let width: Int
         let height: Int
     }
 
     private static func signature(_ image: CGImage) -> Signature? {
-        // 112 samples across (was 96): avatar/icon columns survive
-        // the horizontal squeeze better, which is what separates
-        // repeated list rows. Cost is linear in width and the
-        // coarse pass already strides rows.
-        let sampleWidth = min(112, image.width)
+        let sampleWidth = min(120, image.width)
         let sampleHeight = image.height
-        var rgba = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 4)
-        let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
+        var gray = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
+        let drawn = gray.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(data: buffer.baseAddress, width: sampleWidth, height: sampleHeight,
-                                          bitsPerComponent: 8, bytesPerRow: sampleWidth * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                                          bitsPerComponent: 8, bytesPerRow: sampleWidth,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
             context.interpolationQuality = .low
             // No flip transform: drawing the CGImage directly leaves the
             // bitmap rows in top-to-bottom image order. The previous
@@ -957,38 +326,21 @@ enum SeamEngine {
             return true
         }
         guard drawn else { return nil }
-        var rgb = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 3)
-        for p in 0..<(sampleWidth * sampleHeight) {
-            rgb[p * 3] = rgba[p * 4]
-            rgb[p * 3 + 1] = rgba[p * 4 + 1]
-            rgb[p * 3 + 2] = rgba[p * 4 + 2]
-        }
-        // Colour-aware edges: max per-channel gradient, not gray.
-        // A red avatar next to a green one has identical mean-gray
-        // (both 85), so the gray edge map saw no boundary at all
-        // and those rows carried no detail weight in scoring —
-        // exactly the hue-only rows RGB tone was added for.
         var edges = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
         for y in 1..<sampleHeight {
             let row = y * sampleWidth
             for x in 1..<sampleWidth {
                 let p = row + x
-                var dx = 0
-                var dy = 0
-                for c in 0..<3 {
-                    dx = max(dx, abs(Int(rgb[p * 3 + c]) - Int(rgb[(p - 1) * 3 + c])))
-                    dy = max(dy, abs(Int(rgb[p * 3 + c])
-                        - Int(rgb[(p - sampleWidth) * 3 + c])))
-                }
+                let dx = abs(Int(gray[p]) - Int(gray[p - 1]))
+                let dy = abs(Int(gray[p]) - Int(gray[p - sampleWidth]))
                 edges[p] = UInt8(min(255, dx + dy))
             }
         }
-        return Signature(rgb: rgb, edges: edges, width: sampleWidth, height: sampleHeight)
+        return Signature(gray: gray, edges: edges, width: sampleWidth, height: sampleHeight)
     }
 
     private static func score(_ a: Signature, _ b: Signature, shift: Int,
-                              bars: (top: Int, bottom: Int), rowStep: Int,
-                              columnStep: Int = 1) -> MatchScore? {
+                              bars: (top: Int, bottom: Int), rowStep: Int) -> MatchScore? {
         let height = a.height
         let overlap = height - shift
         // b rows [lo, hi) are compared with a rows [lo + shift, hi + shift).
@@ -1005,36 +357,25 @@ enum SeamEngine {
         var total: Int64 = 0
         var weightSum: Int64 = 0
         var detail = 0
-        var matchedDetail = 0
         var samples = 0
-        a.rgb.withUnsafeBufferPointer { aRGB in
-        b.rgb.withUnsafeBufferPointer { bRGB in
+        a.gray.withUnsafeBufferPointer { aGray in
+        b.gray.withUnsafeBufferPointer { bGray in
         a.edges.withUnsafeBufferPointer { aEdges in
         b.edges.withUnsafeBufferPointer { bEdges in
             for y in stride(from: lo, to: hi, by: rowStep) {
                 let aRow = (y + shift) * a.width
                 let bRow = y * b.width
-                for x in stride(from: 0, to: a.width, by: columnStep) {
+                for x in 0..<a.width {
                     let ai = aRow + x
                     let bi = bRow + x
                     let aEdge = Int(aEdges[ai])
                     let bEdge = Int(bEdges[bi])
                     let edge = max(aEdge, bEdge)
+                    if edge > 16 { detail += 1 }
                     samples += 1
                     let weight = Int64(16 + min(edge, 64))
-                    // Mean per-channel difference: hue-only differences
-                    // (coloured avatars on repeated rows) still count.
-                    let channelDiff = abs(Int(aRGB[ai * 3]) - Int(bRGB[bi * 3]))
-                        + abs(Int(aRGB[ai * 3 + 1]) - Int(bRGB[bi * 3 + 1]))
-                        + abs(Int(aRGB[ai * 3 + 2]) - Int(bRGB[bi * 3 + 2]))
-                    let tone = min(48, channelDiff / 3)
+                    let tone = min(48, abs(Int(aGray[ai]) - Int(bGray[bi])))
                     let gradient = min(48, abs(aEdge - bEdge))
-                    if edge > 16 {
-                        detail += 1
-                        // Per-pixel value (10*tone + 7*gradient)/10 < 6:
-                        // this detail sample actually aligns.
-                        if 10 * tone + 7 * gradient < 60 { matchedDetail += 1 }
-                    }
                     total += Int64(10 * tone + 7 * gradient) * weight
                     weightSum += weight
                 }
@@ -1043,8 +384,6 @@ enum SeamEngine {
         guard weightSum > 0, samples > 0 else { return nil }
         return MatchScore(value: Double(total) / (10.0 * Double(weightSum)),
                           detailRatio: Double(detail) / Double(samples),
-                          bandHeight: hi - lo,
-                          matchedDetailRatio: detail > 0
-                              ? Double(matchedDetail) / Double(detail) : 0)
+                          bandHeight: hi - lo)
     }
 }

@@ -9,42 +9,12 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var query = ""
     @State private var statusText: String?
-    @State private var chrome = ScrollChromeTracker()
-    @FocusState private var searchFocused: Bool
-    @Environment(\.dismiss) private var dismiss
-
-    /// History scan (directory + image props per file) off the main
-    /// actor: with many long images onAppear froze the push
-    /// transition. Generation guard drops stale loads.
-    @State private var loadGeneration = 0
-    /// False until the first scan lands: records starts empty, so
-    /// without this the empty-state card flashed on every open
-    /// before the real list replaced it.
-    @State private var hasLoaded = false
-    private func reload() {
-        loadGeneration += 1
-        let generation = loadGeneration
-        Task {
-            let loaded = await Task.detached(priority: .userInitiated) {
-                SeamHistory.load()
-            }.value
-            if generation == loadGeneration {
-                records = loaded
-                hasLoaded = true
-            }
-        }
-    }
 
     private var filtered: [SeamRecord] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return records }
-        // Tokenised AND search: "2027 长图" or "1320 长图" never
-        // matched as one substring (the words sit in different
-        // parts of searchText), so multi-word queries always came
-        // back empty. Every token must appear somewhere instead.
-        let tokens = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        return records.filter { record in
-            tokens.allSatisfy { record.searchText.contains($0) }
+        guard !query.isEmpty else { return records }
+        return records.filter {
+            $0.date.formatted(date: .abbreviated, time: .shortened).contains(query)
+                || "\($0.width) × \($0.height)".contains(query)
         }
     }
 
@@ -52,189 +22,52 @@ struct HistoryView: View {
         ZStack {
             SeamBackdrop()
             Group {
-                if !hasLoaded {
-                    VStack(spacing: 14) {
-                        ProgressView()
-                            .tint(Color(red: 0.92, green: 0.36, blue: 0.62))
-                        Text("正在读取拼接记录…")
-                            .font(.seam(15)).foregroundStyle(SeamStyle.secondaryInk)
-                    }
-                    .padding(24)
-                    .seamCard(radius: 28)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 128)
-                } else if records.isEmpty {
-                    ContentUnavailableView {
-                        Label("还没有拼接记录", systemImage: "square.stack")
-                            .foregroundStyle(LinearGradient(
-                                colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
-                                         Color(red: 0.58, green: 0.42, blue: 0.96)],
-                                startPoint: .leading, endPoint: .trailing))
-                    } description: {
-                        Text("完成的长图会保存在这里。")
-                    }
-                        .padding(24)
-                        .seamCard(radius: 28)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 128)
-                        .font(.seam(15))
+                if records.isEmpty {
+                    ContentUnavailableView("还没有拼接记录", systemImage: "square.stack", description: Text("完成的长图会保存在这里。"))
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "magnifyingglass")
-                                    .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
-                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
-                                if !query.isEmpty {
-                                    Button { query = "" } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .foregroundStyle(SeamStyle.tertiaryInk)
+                    List {
+                        ForEach(filtered) { record in
+                            Button { selected = record } label: {
+                                HStack(spacing: 14) {
+                                    HistoryThumbnail(url: record.url)
+                                    .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 10))
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(SeamStyle.ink)
+                                        Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
+                                            .font(.system(size: 12)).foregroundStyle(SeamStyle.secondaryInk)
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("清除搜索")
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(SeamStyle.tertiaryInk)
                                 }
                             }
-                            .padding(.horizontal, 14).frame(height: 44)
-                            .seamCard(radius: 16)
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(LinearGradient(
-                                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
-                                             Color(red: 0.62, green: 0.50, blue: 0.98)],
-                                    startPoint: .leading, endPoint: .trailing),
-                                    lineWidth: 1.4)
-                                .opacity(searchFocused ? 0.85 : 0)
-                                .allowsHitTesting(false))
-                            .animation(.easeInOut(duration: 0.2), value: searchFocused)
-                            if filtered.isEmpty {
-                                ContentUnavailableView("没找到长图", systemImage: "magnifyingglass", description: Text("换个日期或尺寸试试。"))
-                                    .padding(.top, 40)
-                            }
-                            ForEach(filtered) { record in
-                                Button { selected = record } label: {
-                                    HStack(spacing: 14) {
-                                        HistoryThumbnail(url: record.url, revision: record.bytes, modified: record.date)
-                                        .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .overlay(RoundedRectangle(cornerRadius: 12)
-                                            .strokeBorder(LinearGradient(
-                                                colors: [SeamStyle.pink.opacity(0.45), .white.opacity(0.5)],
-                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                                .font(.seam(15)).foregroundStyle(SeamStyle.ink)
-                                            HStack(spacing: 6) {
-                                                Text("\(record.width) × \(record.height) · \(ByteCountFormatter.string(fromByteCount: Int64(record.bytes), countStyle: .file))")
-                                                    .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
-                                                if record.width > 0, record.height > record.width * 2 {
-                                                    Text("长图")
-                                                        .font(.seam(10))
-                                                        .foregroundStyle(.white)
-                                                        .padding(.horizontal, 6).padding(.vertical, 2)
-                                                        .background(LinearGradient(
-                                                            colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
-                                                                     Color(red: 0.62, green: 0.50, blue: 0.98)],
-                                                            startPoint: .leading, endPoint: .trailing),
-                                                            in: Capsule())
-                                                }
-                                            }
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(SeamStyle.secondaryInk)
-                                            .frame(width: 28, height: 28)
-                                            .glassEffect(.clear, in: .circle)
-                                            .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
-                                    }
-                                    .padding(12)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .seamCard(radius: 20)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        do {
-                                            try SeamHistory.delete(record)
-                                        } catch {
-                                            statusText = "这张没删掉：\(error.localizedDescription)"
-                                        }
-                                        reload()
-                                    } label: { Label("删除", systemImage: "trash") }
-                                }
-                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Color.white.opacity(0.72))
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 128)
-                        .padding(.bottom, 32)
+                        .onDelete(perform: delete)
                     }
-                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                        geometry.contentOffset.y
-                    } action: { oldOffset, newOffset in
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                            chrome.update(oldOffset: oldOffset, newOffset: newOffset)
-                        }
-                    }
+                    .scrollContentBackground(.hidden)
+                    .listStyle(.insetGrouped)
+                    .searchable(text: $query, prompt: "搜索长图")
                 }
             }
         }
-        .navigationTitle("")
+        .navigationTitle("拼接历史")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .navigationBar)
-        .overlay(alignment: .topLeading) {
-            // Browsing down collapses the wide floating title bar into a
-            // single small square glass button; scrolling back up (or
-            // reaching the top) expands it again.
-            if !chrome.visible && !records.isEmpty {
-                Button { dismiss() } label: {
-                    FloatingSquareButtonLabel(icon: "chevron.left")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("返回")
-                .padding(.leading, 16)
-                .padding(.top, 56)
-                .transition(.scale(scale: 0.7).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .top) {
-            if chrome.visible || records.isEmpty {
-            HStack(spacing: 10) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                Text("拼接历史").font(.seam(17)).foregroundStyle(SeamStyle.ink)
-                if !records.isEmpty {
-                    // While searching, the capsule counts what is on
-                    // screen, not the whole library.
-                    Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                         ? "\(records.count) 张 · \(ByteCountFormatter.string(fromByteCount: Int64(records.reduce(0) { $0 + $1.bytes }), countStyle: .file))"
-                         : "找到 \(filtered.count) 张")
-                        .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
-                        .lineLimit(1)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .glassEffect(.clear, in: .capsule)
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
-                }
-                Spacer()
-                if !records.isEmpty {
+        .toolbar {
+            if !records.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("清空", role: .destructive) { confirmClear = true }
-                        .font(.seam(14))
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .seamCard(radius: 28)
-            .padding(.horizontal, 16)
-            .padding(.top, 56)
-            .transition(.move(edge: .top).combined(with: .opacity))
-            }
         }
-        .onAppear { reload() }
+        .onAppear { records = SeamHistory.load() }
         .fullScreenCover(item: $selected) { record in
             HistoryDetailView(record: record,
                               onClose: { selected = nil },
                               onDelete: {
                                   try? SeamHistory.delete(record)
-                                  reload()
+                                  records = SeamHistory.load()
                                   selected = nil
                               },
                               onStatus: { statusText = $0 })
@@ -244,15 +77,16 @@ struct HistoryView: View {
         } message: { Text(statusText ?? "") }
         .confirmationDialog("清空所有拼接记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空记录", role: .destructive) {
-                var failed = 0
-                for record in records {
-                    do { try SeamHistory.delete(record) } catch { failed += 1 }
-                }
-                reload()
-                if failed > 0 { statusText = "有 \(failed) 张没删掉，还在列表里。" }
+                for record in records { try? SeamHistory.delete(record) }
+                records = SeamHistory.load()
             }
             Button("取消", role: .cancel) {}
         }
+    }
+
+    private func delete(at offsets: IndexSet) {
+        for index in offsets { try? SeamHistory.delete(records[index]) }
+        records = SeamHistory.load()
     }
 }
 
@@ -260,13 +94,6 @@ struct HistoryView: View {
 /// Decode only a small thumbnail in the list; opening a record loads the original.
 private struct HistoryThumbnail: View {
     let url: URL
-    /// File size as a content revision: seam-adjust overwrites the
-    /// same URL, and a task keyed on the URL alone kept showing
-    /// the pre-adjust thumbnail in history.
-    let revision: Int
-    /// mtime too: a seam-adjust overwrite with the same byte count
-    /// kept the stale thumbnail when keyed on size alone.
-    let modified: Date
     @State private var image: UIImage?
 
     var body: some View {
@@ -274,19 +101,11 @@ private struct HistoryThumbnail: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                ZStack {
-                    LinearGradient(colors: [Color(red: 0.98, green: 0.88, blue: 0.93),
-                                            Color(red: 0.90, green: 0.88, blue: 0.99)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: "photo")
-                        .font(.system(size: 16))
-                        .foregroundStyle(SeamStyle.pink.opacity(0.55))
-                }
+                Color.gray.opacity(0.15)
             }
         }
-        .task(id: "\(url.path)|\(revision)|\(modified.timeIntervalSince1970)") {
-            image = nil
-            let decoded: UIImage? = await Task.detached(priority: .utility) {
+        .task(id: url) {
+            image = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -297,10 +116,6 @@ private struct HistoryThumbnail: View {
                 else { return nil }
                 return UIImage(cgImage: cgImage)
             }.value
-            // The cell may have been reused for another record while
-            // decoding; assigning then would flash the wrong thumbnail.
-            guard !Task.isCancelled else { return }
-            image = decoded
         }
     }
 }
@@ -312,28 +127,13 @@ private struct HistoryDetailView: View {
     let onDelete: () -> Void
     let onStatus: (String) -> Void
     @State private var confirmDelete = false
-    @State private var chromeVisible = true
-    // Save feedback must alert from inside the cover: the parent
-    // list's alert is underneath this fullScreenCover and only
-    // appeared after dismissing, so 保存 looked like it did nothing.
-    @State private var statusText: String?
-    // Decoded once: UIImage(contentsOfFile:) in body re-decoded the
-    // whole long image on every chrome toggle / re-render.
-    @State private var image: UIImage?
-    @State private var decodeFailed = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ZoomablePhotoPreview(image: image,
-                                 title: "拼接长图", failed: decodeFailed, onClose: onClose,
-                                 chromeVisible: $chromeVisible)
+            ZoomablePhotoPreview(image: UIImage(contentsOfFile: record.url.path),
+                                 title: "拼接长图", onClose: onClose)
             // Clear liquid-glass capsules, same as the result preview
-            // toolbar. No dark/black capsule background. Tied to the
-            // same chrome visibility as the top bar: tapping the image
-            // (outside the menu) collapses both, tapping again brings
-            // them back. Before this the bottom menu lived outside
-            // ZoomablePhotoPreview's own state and never collapsed.
-            if chromeVisible {
+            // toolbar. No dark/black capsule background.
             HStack(spacing: 10) {
                 Button { Task { await save() } } label: {
                     ResultToolbarLabel(title: "保存到照片", icon: "arrow.down.to.line")
@@ -350,26 +150,7 @@ private struct HistoryDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 34)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
         }
-        .task(id: "\(record.url.path)|\(record.bytes)|\(record.date.timeIntervalSince1970)") {
-            image = nil
-            decodeFailed = false
-            let decoded = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: record.url.path)
-            }.value
-            // Same stale-assign guard as the thumbnail: a record
-            // switch mid-decode must not flash the previous image.
-            guard !Task.isCancelled else { return }
-            image = decoded
-            // A corrupt/truncated history file spun forever on the
-            // loading indicator with no way to tell it had failed.
-            decodeFailed = decoded == nil
-        }
-        .alert("提示", isPresented: Binding(get: { statusText != nil }, set: { if !$0 { statusText = nil } })) {
-            Button("好", role: .cancel) { statusText = nil }
-        } message: { Text(statusText ?? "") }
         .confirmationDialog("删除这张长图", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: onDelete)
             Button("取消", role: .cancel) {}
@@ -379,16 +160,16 @@ private struct HistoryDetailView: View {
     private func save() async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            statusText = "没有照片图库的添加权限，请在系统设置中允许保存。"
+            onStatus("没有照片图库的添加权限，请在系统设置中允许保存。")
             return
         }
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: record.url)
             }
-            statusText = "长图已保存到系统照片图库。"
+            onStatus("长图已保存到系统照片图库。")
         } catch {
-            statusText = "保存失败：\(error.localizedDescription)"
+            onStatus("保存失败：\(error.localizedDescription)")
         }
     }
 }

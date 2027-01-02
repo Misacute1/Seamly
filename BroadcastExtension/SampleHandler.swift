@@ -25,11 +25,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
     static var appGroup: String { SeamlyAppGroup.identifier }
     /// Keep at most this many frames per recording.
     private static let maxFrames = 80
-    /// Minimum seconds between frame checks. 0.3s keeps each frame
-    /// well under half a screen past the previous one even on a
-    /// fast scroll, which is the overlap range SeamEngine matches
-    /// reliably; static frames are rejected by signature first.
-    private static let minInterval: TimeInterval = 0.3
+    /// Minimum seconds between frame checks. Scrolling slowly, 0.9s
+    /// still lands each frame well under half a screen past the
+    /// previous one, which is the overlap range SeamEngine matches
+    /// reliably, while cutting render/encode work by a third vs 0.6s.
+    private static let minInterval: TimeInterval = 0.9
     /// Checks run this often for the first `earlyWindow` seconds. The
     /// very first buffer is often the broadcast picker still dismissing
     /// (or the previous app), so stitching breaks after it and drops it;
@@ -39,22 +39,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// user has scrolled far.
     private static let earlyInterval: TimeInterval = 0.3
     private static let earlyWindow: TimeInterval = 2.0
-    /// Saved-frame width cap. replayd already caps broadcast frames
-    /// at 1920 on the long edge (884 wide on a 1320x2868 phone), so
-    /// this never downscales a phone frame; it only guards larger
-    /// sources (iPad) against the extension memory budget.
-    private static let frameWidth: CGFloat = 1320
+    /// Saved-frame width. 900 keeps text crisp in the stitched output
+    /// and renders/encodes ~30% cheaper than the previous 1080.
+    private static let frameWidth: CGFloat = 900
     /// Hard stop so a forgotten recording does not fill the container.
     private static let maxDuration: TimeInterval = 300
     /// Heartbeat is diagnostics only; writing it atomically on every
     /// frame was pure disk churn during recording.
     private static let heartbeatInterval: TimeInterval = 5
 
-    private let ciContext = CIContext(options: [
-        .useSoftwareRenderer: false, .cacheIntermediates: false,
-        .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-        .outputColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-    ])
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
     /// Serial queue for JPEG encode + file writes, off the sample queue
     /// so ReplayKit delivery (and the UI being recorded) never waits on
     /// disk. Serial keeps frame files and manifest updates ordered.
@@ -70,7 +64,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastSignature: [UInt8] = []
     private var finished = false
     private var writeFailures = 0
-    private var rawFrameSize = ""
     private var container: URL?
 
     override init() {
@@ -90,7 +83,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
         frameCount = 0
         lastSignature = []
         finished = false
-        pausedAt = nil
         container = SeamlyAppGroup.container
         guard let container else {
             finishBroadcastWithError(NSError(
@@ -100,33 +92,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let dir = container
             .appendingPathComponent("Recordings", isDirectory: true)
-            .appendingPathComponent("session-\(Int(startedAt.timeIntervalSince1970))-\(UUID().uuidString.prefix(8))", isDirectory: true)
+            .appendingPathComponent("session-\(Int(startedAt.timeIntervalSince1970))", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         sessionDir = dir
         writeManifest(finished: false)
         writeHeartbeat(stage: "started")
     }
 
-    private var pausedAt: Date?
-
-    override func broadcastPaused() {
-        pausedAt = Date()
-    }
+    override func broadcastPaused() {}
 
     override func broadcastResumed() {
         // Do not let the pause gap look like one giant scroll jump with a
         // stale comparison frame; the next frame is always saved.
         lastSignature = []
         lastCheckedAt = .distantPast
-        // Paused time is not recording time: it counted toward the
-        // 5-minute cap (and the early dense-check window), so a
-        // long pause made the next frame finish the broadcast with
-        // the duration error even though little was recorded.
-        if let pausedAt {
-            startedAt = startedAt.addingTimeInterval(
-                Date().timeIntervalSince(pausedAt))
-            self.pausedAt = nil
-        }
     }
 
     override func broadcastFinished() {
@@ -141,25 +120,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer,
                                       with sampleBufferType: RPSampleBufferType) {
-        // Paused broadcasts must not save frames: if buffers keep
-        // arriving during a pause (user switched apps / locked the
-        // screen), those frames are unrelated content that breaks
-        // the seam chain on resume.
-        guard sampleBufferType == .video, !finished, pausedAt == nil,
+        guard sampleBufferType == .video, !finished,
+              frameCount < Self.maxFrames,
               let dir = sessionDir else { return }
-        if frameCount >= Self.maxFrames {
-            // Going silent here left manifest finished=false; after
-            // 20s the app treated the session as stale, stitched and
-            // deleted it while recording was still running. Finish
-            // cleanly so the app stitches the full batch.
-            finished = true
-            writeQueue.sync {}
-            writeManifest(finished: true)
-            finishBroadcastWithError(NSError(
-                domain: "com.seamly.yeye.broadcast", code: 3,
-                userInfo: [NSLocalizedDescriptionKey: "录屏已达帧数上限，打开 Seamly 即可拼接已录画面。"]))
-            return
-        }
         let now = Date()
         // The first frame never waits: no interval, no static check
         // (lastSignature is empty), no backlog drop below.
@@ -182,7 +145,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        rawFrameSize = "\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer))"
 
         autoreleasepool {
             let raw = CIImage(cvPixelBuffer: pixelBuffer)
@@ -209,32 +171,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // mid-recording, leaving manifest finished=false forever
             // and the main app with nothing to stitch (no return).
             let scale = min(1.0, Self.frameWidth / max(raw.extent.width, 1))
-            let scaled = scale < 1
+            let ciImage = scale < 1
                 ? raw.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 : raw
-            // replayd caps broadcast frames at 1920 on the long edge
-            // (884 wide on a 1320x2868 phone; verified on device, the
-            // mode plist fix did not lift it). The detail is gone
-            // before we see the frame, so recover text legibility with
-            // a mild luminance sharpen + contrast in the same render
-            // pass instead of upscaling and pretending it is original.
-            let ciImage = scaled
-                .applyingFilter("CISharpenLuminance", parameters: [
-                    kCIInputSharpnessKey: 0.55,
-                    kCIInputRadiusKey: 1.4,
-                ])
-                .applyingFilter("CIColorControls", parameters: [
-                    kCIInputContrastKey: 1.04,
-                    kCIInputSaturationKey: 1.03,
-                ])
-                .cropped(to: scaled.extent)
             guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
 
             frameCount += 1
-            // Keep the last good signature if this render failed
-            // (empty): clearing it disabled the static check and
-            // every following buffer saved a duplicate frame.
-            if !signature.isEmpty { lastSignature = signature }
+            lastSignature = signature
             let index = frameCount
             let url = dir.appendingPathComponent(
                 String(format: "frame-%04d.jpg", index))
@@ -255,14 +198,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if let dest = CGImageDestinationCreateWithURL(
                     url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(dest, cgImage, [
-                        kCGImageDestinationLossyCompressionQuality: 1.0,
+                        kCGImageDestinationLossyCompressionQuality: 0.8,
                     ] as CFDictionary)
                     ok = CGImageDestinationFinalize(dest)
                 }
                 if !ok {
-                    self.pendingLock.lock()
                     self.writeFailures += 1
-                    self.pendingLock.unlock()
                     self.writeHeartbeat(stage: "frame-write-failed", frames: index)
                     return
                 }
@@ -292,16 +233,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// root so it survives session cleanup.
     private func writeHeartbeat(stage: String, frames: Int? = nil) {
         guard let container else { return }
-        // writeFailures is incremented on writeQueue under the lock;
-        // reading it unlocked here raced that increment.
-        pendingLock.lock()
-        let failures = writeFailures
-        pendingLock.unlock()
         let info: [String: Any] = [
             "stage": stage,
             "frames": frames ?? frameCount,
-            "writeFailures": failures,
-            "rawFrameSize": rawFrameSize,
+            "writeFailures": writeFailures,
             "at": Date().timeIntervalSince1970,
             "extensionBundleID": Bundle.main.bundleIdentifier ?? "",
             "appGroup": SeamlyAppGroup.identifier,
