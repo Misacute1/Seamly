@@ -147,11 +147,21 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var pausedAt: Date?
 
     override func broadcastPaused() {
+        // Keep the earliest pause instant: a repeated pause
+        // callback overwrote it, so the resumed duration shift
+        // under-counted the paused span and the 5-minute cap
+        // could still fire right after a long pause.
+        guard pausedAt == nil else { return }
         pausedAt = Date()
         writeHeartbeat(stage: "paused")
     }
 
     override func broadcastResumed() {
+        // A resume with no matching pause (spurious callback)
+        // cleared the signature and forced a duplicate static
+        // frame into the session; only a real pause needs the
+        // reset below.
+        guard pausedAt != nil else { return }
         // Do not let the pause gap look like one giant scroll jump with a
         // stale comparison frame; the next frame is always saved.
         lastSignature = []

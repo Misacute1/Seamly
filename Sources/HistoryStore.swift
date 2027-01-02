@@ -28,9 +28,14 @@ struct SeamRecord: Identifiable, Equatable {
         // to 长图, matching the badge in the list.
         let iso = date.formatted(.iso8601.year().month().day())
         let tall = width > 0 && height > width * 2 ? " 长图" : ""
+        // Chinese/slash date forms too: the abbreviated form is
+        // locale-dependent ("Jan 2, 2027" on an English system),
+        // so typing "1月2日" or "2027/1/2" never matched anything.
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let chineseDate = "\(parts.year ?? 0)年\(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.month ?? 0)月\(parts.day ?? 0)日 \(parts.year ?? 0)/\(parts.month ?? 0)/\(parts.day ?? 0)"
         // Compact WxH form too: typing "1320x2868" / "1320×2868"
         // never matched the spaced "1320 × 2868" display form.
-        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(width) × \(height) \(width)x\(height)\(tall)".lowercased()
+        self.searchText = "\(date.formatted(date: .abbreviated, time: .shortened)) \(iso) \(chineseDate) \(width) × \(height) \(width)x\(height)\(tall)".lowercased()
     }
 }
 

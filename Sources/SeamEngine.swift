@@ -775,6 +775,26 @@ enum SeamEngine {
             peaks.append((best.shift, best.score))
             peaks.sort { $0.score < $1.score }
         }
+        // Low-detail frames (blank/white page scrolling): every
+        // distinct peak fails the detail filter, so the pool above
+        // collapses to the greedy peak alone and sequence DP has
+        // nothing to choose between — yet those are exactly the
+        // pairs where scores tie across alias shifts and velocity
+        // continuity is the only signal that can pick the true
+        // step (simulated: greedy alternated 580/820 alias peaks
+        // on tied scores, DP over the full pool held the true
+        // 700 every pair). Refill the pool from the refined list
+        // regardless of detail; recording only, screenshot batches
+        // keep the strict pool (their shift never reads peaks).
+        if bestEffort, peaks.count <= 1 {
+            var refill: [(shift: Int, score: Double)] = []
+            for candidate in refined
+            where !refill.contains(where: { abs($0.shift - candidate.shift) < peakSeparation }) {
+                refill.append((candidate.shift, candidate.score))
+                if refill.count == 16 { break }
+            }
+            if refill.count > peaks.count { peaks = refill }
+        }
         // Static means really static: loadFrames already drops
         // near-duplicates at a 1.2 mean-diff bar, and a slow
         // 30px scroll on a white list scores same-y around

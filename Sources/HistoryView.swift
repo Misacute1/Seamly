@@ -215,7 +215,11 @@ struct HistoryView: View {
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
-                Text("拼接历史").font(.seam(17)).foregroundStyle(SeamStyle.ink)
+                Text("拼接历史").font(.seam(17))
+                    .foregroundStyle(LinearGradient(
+                        colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
+                                 Color(red: 0.58, green: 0.42, blue: 0.96)],
+                        startPoint: .leading, endPoint: .trailing))
                 if !records.isEmpty {
                     // While searching, the capsule counts what is on
                     // screen, not the whole library.

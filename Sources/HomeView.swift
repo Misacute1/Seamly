@@ -449,8 +449,16 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(batch.isLoading ? "正在查找截图" : "还没有连续截图")
                             .font(.seam(16))
-                        Text("连续截几张屏幕，回来后自动识别")
+                        // Limited photo access only exposes the
+                        // hand-picked subset: new screenshots are
+                        // invisible to the batch scan, which read
+                        // as "auto-recognition is broken" with no
+                        // hint why. Say so where the empty state is.
+                        Text(batch.authorization == .limited
+                             ? "相册是有限访问，新截图不在可选范围里就识别不到，可在系统设置改成全部照片"
+                             : "连续截几张屏幕，回来后自动识别")
                             .font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             ForEach(["保留几行重叠", "一分钟内连截"], id: \.self) { hint in
                                 Text(hint)
@@ -1005,6 +1013,11 @@ struct HomeView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .seamCard(radius: 18)
+        // Sliders/buttons stay live under the progress overlay's
+        // edges while a stitch runs; adjusting then raced the
+        // fresh result (see scheduleSeamRender). Dim + disable.
+        .disabled(isWorking)
+        .opacity(isWorking ? 0.55 : 1)
     }
 
 
@@ -1082,6 +1095,14 @@ struct HomeView: View {
     }
 
     private func scheduleSeamRender() {
+        // Dragging a seam slider while a fresh stitch is running
+        // scheduled a render of the *previous* result's sources;
+        // createSeam only bumps the generation when it starts, so
+        // that render could land after the fresh stitch and
+        // overwrite its result (image, file and size) with the
+        // old adjusted one. The panel is disabled while working
+        // too; this guard covers the binding path regardless.
+        guard !isWorking else { return }
         seamAdjustTask?.cancel()
         // A render started for the previous result must not land
         // after a fresh stitch and overwrite it (cancel alone is
