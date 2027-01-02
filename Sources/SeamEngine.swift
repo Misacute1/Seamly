@@ -25,6 +25,11 @@ enum SeamInputError: LocalizedError {
 struct SeamResult {
     let image: CGImage
     let shifts: [Int]
+    /// Signatures render computed for the source images (capped
+    /// count, see render), handed back so seam adjustment can
+    /// reuse them instead of re-rendering a signature for every
+    /// source image on every slider tick.
+    var signatures: [SeamEngine.Signature?] = []
     /// Range of input images actually stitched. When the batch contains a
     /// discontinuity, combine auto-breaks at the unreliable seam and only
     /// stitches one continuous segment; this range says which one.
@@ -228,7 +233,8 @@ enum SeamEngine {
         return result
     }
 
-    static func render(_ images: [CGImage], shifts: [Int]) throws -> SeamResult {
+    static func render(_ images: [CGImage], shifts: [Int],
+                       signatures providedSignatures: [Signature?]? = nil) throws -> SeamResult {
         guard let first = images.first, shifts.count == images.count - 1,
               shifts.allSatisfy({ $0 >= 0 }),
               images.allSatisfy({ $0.width == first.width && $0.height == first.height }) else {
@@ -268,6 +274,24 @@ enum SeamEngine {
         // image on every manual seam-adjust tick.
         var previousSignature: Signature? = nil
         var previousIndex = -1
+        // Signature cache hand-back, capped: each signature is
+        // ~1.3 MB at phone height, so caching a long recording's
+        // 80 frames would retain ~70 MB for the seam panel.
+        // Sixteen covers screenshot/manual batches; longer
+        // recordings recompute per render as before.
+        let cacheSignatures = images.count <= 16
+        var collectedSignatures: [Signature?] =
+            (providedSignatures?.count == images.count
+                ? providedSignatures!
+                : Array(repeating: nil, count: images.count))
+        func cachedSignature(_ index: Int) -> Signature? {
+            if let providedSignatures,
+               providedSignatures.count == images.count,
+               let provided = providedSignatures[index] {
+                return provided
+            }
+            return signature(images[index])
+        }
         for index in shifts.indices {
             let shift = shifts[index]
             // Shift 0 scans too: a static-judged pair (recording
@@ -279,10 +303,18 @@ enum SeamEngine {
             // math is identical at shift 0 (b rows = a rows).
             let needsScan = height - shift > 32
             if needsScan, previousIndex != index {
-                previousSignature = signature(images[index])
+                previousSignature = cachedSignature(index)
                 previousIndex = index
             }
-            let currentSignature = needsScan ? signature(images[index + 1]) : nil
+            let currentSignature = needsScan ? cachedSignature(index + 1) : nil
+            if cacheSignatures {
+                if let previousSignature {
+                    collectedSignatures[index] = previousSignature
+                }
+                if let currentSignature {
+                    collectedSignatures[index + 1] = currentSignature
+                }
+            }
             // Seams must advance monotonically in output coordinates.
             // Each optimal seam is picked inside its own overlap
             // [shift, height], but with small scroll steps the first
@@ -322,7 +354,9 @@ enum SeamEngine {
             context.draw(crop, in: CGRect(x: 0, y: outputY, width: width, height: end - start))
         }
         guard let result = context.makeImage() else { throw SeamInputError.renderFailed }
-        return SeamResult(image: result, shifts: shifts)
+        var seamResult = SeamResult(image: result, shifts: shifts)
+        if cacheSignatures { seamResult.signatures = collectedSignatures }
+        return seamResult
     }
 
     private static func midpointSeam(shift: Int, height: Int) -> Int {
@@ -1114,7 +1148,7 @@ enum SeamEngine {
                 bottomFound ? min(Int(Double(height) * 0.18), bottom + margin) : 0)
     }
 
-    private struct Signature {
+    struct Signature {
         /// Interleaved RGB, 3 bytes per sample pixel. Colour separates
         /// repeated list rows whose avatars/icons differ only in hue —
         /// in grayscale those rows alias to peaks one row apart and the
@@ -1127,7 +1161,7 @@ enum SeamEngine {
         let height: Int
     }
 
-    private static func signature(_ image: CGImage) -> Signature? {
+    static func signature(_ image: CGImage) -> Signature? {
         // 112 samples across (was 96): avatar/icon columns survive
         // the horizontal squeeze better, which is what separates
         // repeated list rows. Cost is linear in width and the

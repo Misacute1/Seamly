@@ -561,17 +561,25 @@ private final class PhotoViewport: UIScrollView {
             // every bounds change (rotation), losing the spot the
             // user was reading; preserve like the long-image path.
             if oldZoom > 1.001 { setZoomScale(oldZoom, animated: false) }
+            // contentSize is already the zoomed size here:
+            // UIScrollView scales it automatically with
+            // zoomScale (same fact centerPhoto relies on).
+            // Multiplying by zoomScale again double-counted
+            // the zoom, so a zoomed preview restored at the
+            // very bottom (fraction 0.5 at zoom 2 landed at
+            // fraction 1.0) instead of the reading spot, on
+            // rotation and on thumbnail->original swaps alike.
             let maxY = max(-contentInset.top,
-                           contentSize.height * zoomScale - bounds.height + contentInset.bottom)
+                           contentSize.height - bounds.height + contentInset.bottom)
             let maxX = max(-contentInset.left,
-                           contentSize.width * zoomScale - bounds.width + contentInset.right)
+                           contentSize.width - bounds.width + contentInset.right)
             contentOffset = CGPoint(
                 x: fillScreen
                     ? min(maxX, max(-contentInset.left,
-                                    oldFractionX * contentSize.width * zoomScale - contentInset.left))
+                                    oldFractionX * contentSize.width - contentInset.left))
                     : -contentInset.left,
                 y: min(maxY, max(-contentInset.top,
-                                  oldFraction * contentSize.height * zoomScale - contentInset.top)))
+                                  oldFraction * contentSize.height - contentInset.top)))
         } else {
             // Long image: start at the very top, scroll down to read.
             contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)

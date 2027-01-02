@@ -76,8 +76,16 @@ enum RecordingStitch {
     private static func sessions() -> [(dir: URL, frames: [URL], finished: Bool, modified: Date)] {
         guard let container = SeamlyAppGroup.container else { return [] }
         let root = container.appendingPathComponent("Recordings", isDirectory: true)
-        let dirs = (try? FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: [.contentModificationDateKey,
+                                                   .isDirectoryKey])) ?? []
+        // Directories only: a stray file in Recordings counted
+        // as a session (latestSessionInfo showed it as the
+        // newest recording) and pendingSession eventually
+        // deleted it as a stale <2-frame session.
+        let dirs = entries.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
         return dirs.map { dir in
             let manifestURL = dir.appendingPathComponent("manifest.json")
             let manifest = (try? Data(contentsOf: manifestURL))

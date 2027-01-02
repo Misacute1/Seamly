@@ -26,6 +26,8 @@ struct HomeView: View {
     @State private var sourceImages: [CGImage] = []
     @State private var seamShifts: [Double] = []
     @State private var seamOriginalShifts: [Double] = []
+    @State private var seamSignatures: [SeamEngine.Signature?] = []
+    @State private var resultCountLabel = ""
     @State private var seamAdjustTask: Task<Void, Never>?
     @State private var seamRenderGeneration = 0
     @State private var lastAction: LastAction?
@@ -470,7 +472,11 @@ struct HomeView: View {
                                     .foregroundStyle(SeamStyle.secondaryInk)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                     .glassEffect(.clear, in: .capsule)
-                                    .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                                    .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
                             }
                         }
                     }
@@ -518,6 +524,8 @@ struct HomeView: View {
         sourceImages = []
         seamShifts = []
         seamOriginalShifts = []
+        seamSignatures = []
+        resultCountLabel = ""
         seamDetail = ""
         showSeamDetail = false
         lastAction = nil
@@ -551,7 +559,11 @@ struct HomeView: View {
                                 .foregroundStyle(SeamStyle.pink)
                                 .frame(width: 34, height: 34)
                                 .glassEffect(.clear.interactive(), in: .circle)
-                                .overlay(Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                                .overlay(Circle().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    lineWidth: 1))
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -770,7 +782,11 @@ struct HomeView: View {
                 .foregroundStyle(SeamStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .glassEffect(.clear.interactive(), in: .capsule)
-                .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -794,7 +810,11 @@ struct HomeView: View {
                 .foregroundStyle(SeamStyle.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .glassEffect(.clear.interactive(), in: .capsule)
-                .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -927,7 +947,11 @@ struct HomeView: View {
                         .foregroundStyle(SeamStyle.ink)
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .glassEffect(.clear.interactive(), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -1117,6 +1141,7 @@ struct HomeView: View {
         seamRenderGeneration += 1
         let generation = seamRenderGeneration
         let images = sourceImages
+        let cachedSignatures = seamSignatures
         let shifts = seamShifts.map { Int($0.rounded()) }
         let format = outputType == "JPG" ? "JPG" : "PNG"
         seamAdjustTask = Task {
@@ -1125,7 +1150,8 @@ struct HomeView: View {
             let rendered: SeamResult
             do {
                 rendered = try await Task.detached(priority: .userInitiated) {
-                    try SeamEngine.render(images, shifts: shifts)
+                    try SeamEngine.render(images, shifts: shifts,
+                                          signatures: cachedSignatures)
                 }.value
             } catch {
                 // Silent failure left the slider moving with no
@@ -1166,9 +1192,15 @@ struct HomeView: View {
             } else if let saved = try? SeamHistory.save(data, fileExtension: format.lowercased()) {
                 url = saved
             } else { return }
+            if rendered.signatures.count == images.count {
+                seamSignatures = rendered.signatures
+            }
             resultImage = uiImage
             resultURL = url
-            resultSize = "\(rendered.image.width) × \(rendered.image.height) · \(images.count) 张"
+            // Keep the auto-break label: overwriting with the
+            // used-segment count alone made a folded result read
+            // as if every shot had stitched after one slider tick.
+            resultSize = "\(rendered.image.width) × \(rendered.image.height) · \(resultCountLabel.isEmpty ? "\(images.count) 张" : resultCountLabel)"
             seamDetail = shifts.map(String.init).joined(separator: " ")
         }
     }
@@ -1393,11 +1425,13 @@ struct HomeView: View {
         sourceImages = Array(images[seamed.usedRange])
         seamShifts = seamed.shifts.map(Double.init)
         seamOriginalShifts = seamShifts
+        seamSignatures = seamed.signatures
         resultImage = uiImage
         resultURL = url
-        resultSize = seamed.usedCount < images.count
-            ? "\(seamed.image.width) × \(seamed.image.height) · 已自动折断，拼连续段 \(seamed.usedCount) / \(images.count) 张"
-            : "\(seamed.image.width) × \(seamed.image.height) · \(images.count) 张"
+        resultCountLabel = seamed.usedCount < images.count
+            ? "已自动折断，拼连续段 \(seamed.usedCount) / \(images.count) 张"
+            : "\(images.count) 张"
+        resultSize = "\(seamed.image.width) × \(seamed.image.height) · \(resultCountLabel)"
         seamDetail = seamed.shifts.map(String.init).joined(separator: " ")
         showSeamDetail = false
         progress = 1

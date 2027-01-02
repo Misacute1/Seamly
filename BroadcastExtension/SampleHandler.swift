@@ -67,6 +67,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastCheckedAt = Date.distantPast
     private var lastHeartbeatAt = Date.distantPast
     private var frameCount = 0
+    /// Monotonic file index, separate from frameCount: a failed
+    /// write frees its cap slot (frameCount decrements) but its
+    /// index must never be reused, or the replacement frame
+    /// would overwrite a later frame file.
+    private var nextFrameIndex = 0
     private var lastSignature: [UInt8] = []
     private var finished = false
     /// Guarded by pendingLock. A frame encode enqueued just before
@@ -102,12 +107,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastCheckedAt = .distantPast
         lastHeartbeatAt = .distantPast
         frameCount = 0
+        nextFrameIndex = 0
         lastSignature = []
         pendingLock.lock()
         startedAt = Date()
         finished = false
         manifestFinished = false
         pausedAt = nil
+        // Per-session diagnostics: writeFailures/rawFrameSize
+        // carried over, so a clean recording's status line
+        // still reported the previous session's failures.
+        writeFailures = 0
+        rawFrameSize = ""
         pendingLock.unlock()
         container = SeamlyAppGroup.container
         // Clear any previous session first: with the container
@@ -212,7 +223,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard paused != nil else { return }
         // Do not let the pause gap look like one giant scroll jump with a
         // stale comparison frame; the next frame is always saved.
+        pendingLock.lock()
         lastSignature = []
+        pendingLock.unlock()
         lastCheckedAt = .distantPast
         writeHeartbeat(stage: "recording")
     }
@@ -323,16 +336,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // Reject static frames from a tiny render first: no full-size
             // render, no encode, no disk writes while nothing scrolls.
             let signature = Self.signature(raw, context: ciContext)
-            if !lastSignature.isEmpty, signature.count == lastSignature.count {
+            pendingLock.lock()
+            let previousSignature = lastSignature
+            pendingLock.unlock()
+            if !previousSignature.isEmpty, signature.count == previousSignature.count {
                 var total = 0
                 // RGB only (see RecordingStitch): constant alpha
                 // diluted the static mean to 3/4, so the 1.2 bar
                 // really sat at RGB 1.6 and slow-scroll frames
                 // were never saved in the first place.
                 for i in stride(from: 0, to: signature.count, by: 4) {
-                    total += abs(Int(signature[i]) - Int(lastSignature[i]))
-                        + abs(Int(signature[i + 1]) - Int(lastSignature[i + 1]))
-                        + abs(Int(signature[i + 2]) - Int(lastSignature[i + 2]))
+                    total += abs(Int(signature[i]) - Int(previousSignature[i]))
+                        + abs(Int(signature[i + 1]) - Int(previousSignature[i + 1]))
+                        + abs(Int(signature[i + 2]) - Int(previousSignature[i + 2]))
                 }
                 if Double(total) / Double(signature.count / 4 * 3) < 1.2 { return }
             }
@@ -372,12 +388,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
             pendingLock.lock()
             frameCount += 1
-            pendingLock.unlock()
+            nextFrameIndex += 1
+            let index = nextFrameIndex
             // Keep the last good signature if this render failed
             // (empty): clearing it disabled the static check and
             // every following buffer saved a duplicate frame.
             if !signature.isEmpty { lastSignature = signature }
-            let index = frameCount
+            pendingLock.unlock()
             let url = dir.appendingPathComponent(
                 String(format: "frame-%04d.jpg", index))
             let heartbeatDue = now.timeIntervalSince(lastHeartbeatAt) >= Self.heartbeatInterval
@@ -410,8 +427,22 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if !ok {
                     self.pendingLock.lock()
                     self.writeFailures += 1
+                    // Free the cap slot: counting failed writes
+                    // toward maxFrames ended the recording early
+                    // with fewer saved frames than the cap
+                    // (simulated: a failure every 10th frame
+                    // saved 72 of 80). The index is not reused.
+                    self.frameCount = max(0, self.frameCount - 1)
+                    // The failed frame never landed, so it must
+                    // not stay the static-check reference: the
+                    // next similar frame was rejected as static
+                    // and that scroll step was lost. Only clear
+                    // if no newer frame has committed since.
+                    if self.lastSignature == signature {
+                        self.lastSignature = []
+                    }
                     self.pendingLock.unlock()
-                    self.writeHeartbeat(stage: "frame-write-failed", frames: index)
+                    self.writeHeartbeat(stage: "frame-write-failed")
                     return
                 }
                 // A late encode must not flip a finished session
@@ -421,9 +452,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 let alreadyFinished = self.manifestFinished
                 self.pendingLock.unlock()
                 if !alreadyFinished {
-                    self.writeManifest(finished: false, frames: index)
+                    // Snapshot counts, not the file index: with
+                    // failed writes freed above, index runs
+                    // ahead of the frames actually on disk.
+                    self.writeManifest(finished: false)
                     if heartbeatDue {
-                        self.writeHeartbeat(stage: "recording", frames: index)
+                        self.writeHeartbeat(stage: "recording")
                     }
                 }
             }

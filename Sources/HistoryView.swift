@@ -242,7 +242,11 @@ struct HistoryView: View {
                         .lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .glassEffect(.clear, in: .capsule)
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(
+                                    LinearGradient(colors: [Color(red: 0.96, green: 0.45, blue: 0.72).opacity(0.55),
+                                                            Color(red: 0.62, green: 0.50, blue: 0.98).opacity(0.55)],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1))
                 }
                 Spacer()
                 if !records.isEmpty {
