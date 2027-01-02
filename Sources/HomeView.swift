@@ -947,6 +947,18 @@ struct HomeView: View {
                existing.pathExtension.lowercased() == format.lowercased(),
                (try? data.write(to: existing, options: .atomic)) != nil {
                 url = existing
+            } else if let existing = resultURL,
+                      // Format changed after stitching: write beside
+                      // the old file under the new extension and drop
+                      // the old one. Saving a fresh UUID file here
+                      // flooded history on every slider tick, since
+                      // resultURL never matched the new format.
+                      (try? data.write(to: existing.deletingPathExtension()
+                          .appendingPathExtension(format.lowercased()),
+                          options: .atomic)) != nil {
+                url = existing.deletingPathExtension()
+                    .appendingPathExtension(format.lowercased())
+                try? FileManager.default.removeItem(at: existing)
             } else if let saved = try? SeamHistory.save(data, fileExtension: format.lowercased()) {
                 url = saved
             } else { return }
@@ -963,6 +975,7 @@ struct HomeView: View {
             VStack(spacing: 14) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 22, weight: .semibold))
+                    .symbolEffect(.pulse, options: .repeating)
                     .foregroundStyle(LinearGradient(
                         colors: [Color(red: 0.92, green: 0.36, blue: 0.62),
                                  Color(red: 0.58, green: 0.42, blue: 0.96)],
@@ -1011,7 +1024,11 @@ struct HomeView: View {
                 if let session = RecordingStitch.pendingSession() {
                     await stitchPendingRecording(session)
                     recordingStatus = recordingStatusText()
-                    return
+                    // Fall through to the batch refresh below:
+                    // returning here left the screenshot batch stale
+                    // (and open-auto-stitch skipped) for the whole
+                    // foreground session after a recording stitch.
+                    break
                 }
                 guard RecordingStitch.hasFreshUnfinishedSession else { break }
                 recordingStatus = recordingStatusText()

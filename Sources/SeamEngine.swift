@@ -274,30 +274,37 @@ enum SeamEngine {
             return min(height, max(lowerBound,
                                    midpointSeam(shift: shift, height: height)))
         }
-        var rowDiff = [Double](repeating: 0, count: height)
+        // Band-sized diff array and every-other-column sampling:
+        // the seam only needs the blank band's location, and the
+        // full-width/full-height pass ran per seam per slider tick
+        // during manual seam adjustment. Stride-2 sampling picks
+        // the same band (synthetic check: seam within 2 rows).
+        var rowDiff = [Double](repeating: 0, count: hi - lo)
+        let columns = stride(from: 0, to: a.width, by: 2)
+        let columnCount = (a.width + 1) / 2
         for y in lo..<hi {
             let aRow = y * a.width
             let bRow = (y - shift) * b.width
             var total = 0
-            for x in 0..<a.width {
+            for x in columns {
                 let ai = (aRow + x) * 3
                 let bi = (bRow + x) * 3
                 total += abs(Int(a.rgb[ai]) - Int(b.rgb[bi]))
                     + abs(Int(a.rgb[ai + 1]) - Int(b.rgb[bi + 1]))
                     + abs(Int(a.rgb[ai + 2]) - Int(b.rgb[bi + 2]))
             }
-            rowDiff[y] = Double(total) / Double(a.width * 3)
+            rowDiff[y - lo] = Double(total) / Double(columnCount * 3)
         }
         // Smooth over ~21 rows so the seam sits in a blank band,
         // not on a single accidentally-matching row inside text.
         let half = 10
-        var prefix = [Double](repeating: 0, count: height + 1)
-        for y in 0..<height { prefix[y + 1] = prefix[y] + rowDiff[y] }
+        var prefix = [Double](repeating: 0, count: hi - lo + 1)
+        for i in 0..<(hi - lo) { prefix[i + 1] = prefix[i] + rowDiff[i] }
         var bestY = (lo + hi) / 2
         var bestValue = Double.greatestFiniteMagnitude
         for y in stride(from: lo, to: hi, by: 2) {
-            let from = max(lo, y - half)
-            let to = min(hi, y + half)
+            let from = max(lo, y - half) - lo
+            let to = min(hi, y + half) - lo
             let value = (prefix[to] - prefix[from]) / Double(to - from)
             if value < bestValue {
                 bestValue = value
@@ -355,6 +362,21 @@ enum SeamEngine {
         // score, so charge a penalty for the extra excluded
         // fraction before merging, or expanded-bars alias peaks
         // systematically beat true peaks in the DP.
+        // Bar-variant passes overlap heavily (the weak-merge
+        // variants re-ran the expanded/shrunk passes the retry
+        // chain had just computed). Each pass is a full coarse
+        // scan, so memoise per (bars, relaxed, bestEffort) for
+        // this pair; results are identical, just not recomputed.
+        var attemptCache: [String: ShiftCandidates] = [:]
+        func attempt(_ bars: (top: Int, bottom: Int),
+                     relaxed: Bool, bestEffort: Bool) -> ShiftCandidates {
+            let key = "\(bars.top),\(bars.bottom),\(relaxed),\(bestEffort)"
+            if let cached = attemptCache[key] { return cached }
+            let result = attemptShift(a, b, bars: bars,
+                                      relaxed: relaxed, bestEffort: bestEffort)
+            attemptCache[key] = result
+            return result
+        }
         func mergedWeak(_ base: ShiftCandidates,
                         baseBars: (top: Int, bottom: Int)) -> ShiftCandidates {
             let weak = (base.peaks.map(\.score).min() ?? .infinity) > 6
@@ -368,8 +390,7 @@ enum SeamEngine {
             ]
             for variant in variants
             where variant.top != baseBars.top || variant.bottom != baseBars.bottom {
-                let extra = attemptShift(a, b, bars: variant,
-                                         relaxed: true, bestEffort: true)
+                let extra = attempt(variant, relaxed: true, bestEffort: true)
                 let penalty = max(0, Double((variant.top + variant.bottom)
                     - (baseBars.top + baseBars.bottom)) / Double(height)) * 6
                 for peak in extra.peaks {
@@ -385,7 +406,7 @@ enum SeamEngine {
             return ShiftCandidates(shift: base.shift,
                                    peaks: Array(merged.prefix(12)))
         }
-        let first = attemptShift(a, b, bars: bars, relaxed: relaxed, bestEffort: bestEffort)
+        let first = attempt(bars, relaxed: relaxed, bestEffort: bestEffort)
         if first.shift != nil { return mergedWeak(first, baseBars: bars) }
         // Translucent chrome (liquid-glass nav/search/tab bars) defeats the
         // identical-row detection: content scrolling behind the blur makes
@@ -397,7 +418,7 @@ enum SeamEngine {
         let expanded = (top: max(bars.top, Int(Double(height) * 0.16)),
                         bottom: max(bars.bottom, Int(Double(height) * 0.125)))
         if expanded.top != bars.top || expanded.bottom != bars.bottom {
-            let retry = attemptShift(a, b, bars: expanded, relaxed: relaxed, bestEffort: bestEffort)
+            let retry = attempt(expanded, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: expanded) }
         }
         // Opposite failure: the bottom bar is over-detected (white list
@@ -409,7 +430,7 @@ enum SeamEngine {
         let shrunk = (top: bars.top,
                       bottom: min(bars.bottom, Int(Double(height) * 0.09)))
         if shrunk.bottom != bars.bottom {
-            let retry = attemptShift(a, b, bars: shrunk, relaxed: relaxed, bestEffort: bestEffort)
+            let retry = attempt(shrunk, relaxed: relaxed, bestEffort: bestEffort)
             if retry.shift != nil { return mergedWeak(retry, baseBars: shrunk) }
         }
         // Recording last resort: bar detection itself can be the
@@ -421,8 +442,7 @@ enum SeamEngine {
         // the reused step does. Screenshot batches keep the strict
         // bar so unrelated shots still break into segments.
         if bestEffort {
-            let last = attemptShift(a, b, bars: (top: 0, bottom: 0),
-                                    relaxed: true, bestEffort: true)
+            let last = attempt((top: 0, bottom: 0), relaxed: true, bestEffort: true)
             return mergedWeak(last, baseBars: (top: 0, bottom: 0))
         }
         return ShiftCandidates(shift: nil, peaks: first.peaks)

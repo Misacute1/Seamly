@@ -10,6 +10,7 @@ struct HistoryView: View {
     @State private var query = ""
     @State private var statusText: String?
     @State private var chrome = ScrollChromeTracker()
+    @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     private var filtered: [SeamRecord] {
@@ -35,7 +36,7 @@ struct HistoryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass")
                                     .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.62))
-                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled()
+                                TextField("搜索长图", text: $query).textFieldStyle(.plain).font(.seam(15)).submitLabel(.search).autocorrectionDisabled().focused($searchFocused)
                                 if !query.isEmpty {
                                     Button { query = "" } label: {
                                         Image(systemName: "xmark.circle.fill")
@@ -47,6 +48,15 @@ struct HistoryView: View {
                             }
                             .padding(.horizontal, 14).frame(height: 44)
                             .seamCard(radius: 16)
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(LinearGradient(
+                                    colors: [Color(red: 0.96, green: 0.45, blue: 0.72),
+                                             Color(red: 0.62, green: 0.50, blue: 0.98)],
+                                    startPoint: .leading, endPoint: .trailing),
+                                    lineWidth: 1.4)
+                                .opacity(searchFocused ? 0.85 : 0)
+                                .allowsHitTesting(false))
+                            .animation(.easeInOut(duration: 0.2), value: searchFocused)
                             if filtered.isEmpty {
                                 ContentUnavailableView("没找到长图", systemImage: "magnifyingglass", description: Text("换个日期或尺寸试试。"))
                                     .padding(.top, 40)
@@ -54,7 +64,7 @@ struct HistoryView: View {
                             ForEach(filtered) { record in
                                 Button { selected = record } label: {
                                     HStack(spacing: 14) {
-                                        HistoryThumbnail(url: record.url)
+                                        HistoryThumbnail(url: record.url, revision: record.bytes)
                                         .frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12)
                                             .strokeBorder(LinearGradient(
@@ -184,6 +194,10 @@ struct HistoryView: View {
 /// Decode only a small thumbnail in the list; opening a record loads the original.
 private struct HistoryThumbnail: View {
     let url: URL
+    /// File size as a content revision: seam-adjust overwrites the
+    /// same URL, and a task keyed on the URL alone kept showing
+    /// the pre-adjust thumbnail in history.
+    let revision: Int
     @State private var image: UIImage?
 
     var body: some View {
@@ -201,7 +215,7 @@ private struct HistoryThumbnail: View {
                 }
             }
         }
-        .task(id: url) {
+        .task(id: "\(url.path)|\(revision)") {
             image = nil
             let decoded: UIImage? = await Task.detached(priority: .utility) {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
@@ -270,7 +284,7 @@ private struct HistoryDetailView: View {
             .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .task(id: record.url) {
+        .task(id: "\(record.url.path)|\(record.bytes)") {
             image = nil
             decodeFailed = false
             let decoded = await Task.detached(priority: .userInitiated) {
