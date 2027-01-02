@@ -191,6 +191,7 @@ struct SeamResultPreviewView: View {
                                     .font(.seam(13))
                                     .foregroundStyle(.black.opacity(0.88))
                                     .shadow(color: .white.opacity(0.55), radius: 2, y: 1)
+                                    .multilineTextAlignment(.center)
                             }
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
@@ -345,7 +346,8 @@ private struct LiquidPreviewCapsule<Content: View>: View {
         content
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .fixedSize()
+            // No fixedSize: a long seam-shift list overflowed both
+            // screen edges instead of wrapping inside the capsule.
             .glassEffect(.clear.interactive(), in: Capsule())
             .overlay {
                 Capsule().strokeBorder(

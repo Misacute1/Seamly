@@ -478,9 +478,25 @@ enum SeamEngine {
         // 30px scroll on a white list scores same-y around
         // 1.5-2.5. The old 2.5 bar called that static, returned
         // shift 0, and silently ate the scroll step every pair.
-        if bestEffort, let sameScore, sameScore < 1.2,
-           !peaks.contains(where: { $0.shift == 0 }) {
-            peaks.append((0, sameScore))
+        if bestEffort, let sameScore, sameScore < 1.2 {
+            // Identical frames on a periodic-row list also match
+            // perfectly at alias shifts (one row period apart), and
+            // DP continuity alone preferred a smooth alias over the
+            // true static 0, repeating a whole chunk at the tail
+            // (synthetic periodic sequence: tail picked 960/960
+            // instead of 0/0). sameScore near zero is direct
+            // evidence the frames did not move, so discount the
+            // zero peak in proportion to how static they are; the
+            // discount fades to nothing at the 1.2 threshold, where
+            // a slow scroll is still possible. Applies whether the
+            // zero peak came from the refined list or is added here.
+            let discounted = sameScore - max(0, 1.2 - sameScore) * 4
+            peaks = peaks.map {
+                $0.shift == 0 ? (shift: 0, score: min($0.score, discounted)) : $0
+            }
+            if !peaks.contains(where: { $0.shift == 0 }) {
+                peaks.append((0, discounted))
+            }
             peaks.sort { $0.score < $1.score }
         }
         let second = refined.first(where: { abs($0.shift - best.shift) >= peakSeparation })?.score

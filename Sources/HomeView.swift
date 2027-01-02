@@ -33,6 +33,7 @@ struct HomeView: View {
     @State private var selectedIDs: Set<String> = []
     @State private var recordingStatus = ""
     @State private var isRefreshing = false
+    @State private var refreshPending = false
     @State private var pendingManualStitch = false
     @State private var chrome = ScrollChromeTracker()
     @State private var backgroundPickerItem: PhotosPickerItem?
@@ -97,6 +98,12 @@ struct HomeView: View {
             .environment(\.colorScheme, .light)
             .toolbar(.hidden, for: .navigationBar)
             .task { await refreshAndMaybeAutoStitch() }
+            .onChange(of: batch.assets.map(\.localIdentifier)) { _, ids in
+                // Batch refreshed under an active selection: stale ids
+                // inflated the 已选 count and made the eraser act on
+                // screenshots no longer on screen.
+                selectedIDs.formIntersection(ids)
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshAndMaybeAutoStitch() } }
             }
@@ -117,7 +124,11 @@ struct HomeView: View {
                        SeamBackgroundStore.save(data) {
                         customBackgroundRevision += 1
                     }
-                    backgroundPickerItem = nil
+                    // Only clear our own pick: a second pick made while
+                    // the first was loading must not be wiped by it.
+                    if backgroundPickerItem?.itemIdentifier == item.itemIdentifier {
+                        backgroundPickerItem = nil
+                    }
                 }
             }
             .onChange(of: manualSelection) { _, items in
@@ -245,7 +256,7 @@ struct HomeView: View {
                             .glassEffect(.clear.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
-                    .disabled(isWorking)
+                    .disabled(isWorking || batch.assets.isEmpty)
                     .accessibilityLabel(selectedIDs.isEmpty ? "清除当前批次" : "清除选中的图片")
                 }
             }
@@ -258,7 +269,7 @@ struct HomeView: View {
                                 Button {
                                     if let guardPress = longPressTapGuard,
                                        guardPress.id == asset.localIdentifier,
-                                       Date().timeIntervalSince(guardPress.at) < 2.0 {
+                                       Date().timeIntervalSince(guardPress.at) < 5.0 {
                                         longPressTapGuard = nil
                                     } else if isSelecting { toggleSelected(asset.localIdentifier) }
                                     else { previewRoute = SeamPreviewRoute(content: .screenshots(batch.assets, index, batch.thumbnails)) }
@@ -372,6 +383,10 @@ struct HomeView: View {
     }
 
     private func clearAll() {
+        // A seam-adjust render in flight must not resurrect the
+        // result panel after the user just cleared everything.
+        seamAdjustTask?.cancel()
+        seamRenderGeneration += 1
         isSelecting = false
         selectedIDs = []
         batch.clear()
@@ -460,7 +475,13 @@ struct HomeView: View {
             if showShortcutHelp {
                 shortcutHelpPanel
             }
-            if manualSelection.count >= 1 {
+            if manualSelection.count == 1 {
+                Text("再选一张截图就能拼接。")
+                    .font(.seam(14)).foregroundStyle(SeamStyle.secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
+            if manualSelection.count >= 2 {
                 HStack(spacing: 10) {
                     if manualSelection.count >= 2 {
                         Button { Task { await stitchManualSelection() } } label: {
@@ -957,9 +978,18 @@ struct HomeView: View {
         // .task and the scenePhase handler both fire on launch /
         // foreground; without this guard two polls raced the same
         // recording session and one stitched a deleted directory.
-        guard !isRefreshing else { return }
+        // A foreground return during a refresh (recording poll can
+        // run ~28s) used to be dropped, leaving the stale batch on
+        // screen until the next foreground. Queue one rerun.
+        if isRefreshing { refreshPending = true; return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            isRefreshing = false
+            if refreshPending {
+                refreshPending = false
+                Task { await refreshAndMaybeAutoStitch() }
+            }
+        }
 #if !SEAMLY_PLUGIN
         // A finished screen recording waiting in the shared container is
         // stitched first, whether or not open-auto-stitch is enabled.
@@ -1195,6 +1225,8 @@ private struct DashboardTile: View {
                     .multilineTextAlignment(.center)
                 Text(subtitle).font(.seam(12)).foregroundStyle(SeamStyle.secondaryInk)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 104, alignment: .center)

@@ -48,6 +48,9 @@ enum SeamBackgroundStore {
         // the intended 1600px cap.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        // JPEG has no alpha: a transparent PNG background rendered
+        // onto black instead of the white canvas it sits on.
+        format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: target, format: format)
         let resized = renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))

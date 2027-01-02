@@ -8,8 +8,17 @@ import UserNotifications
 /// and the minimal auto screen. Takes the newest screenshot batch,
 /// stitches it, saves to history + Photos, and posts a notification.
 enum AutoSeamService {
+    /// URL launch + AppIntent (or a double URL open) can race two
+    /// runs of the same batch: duplicate history files, duplicate
+    /// Photos saves, duplicate banners. One run at a time; a
+    /// concurrent caller gets a plain message, not a failure banner.
+    @MainActor private static var isRunning = false
+
     @MainActor
     static func run() async throws -> String {
+        guard !isRunning else { return "正在拼接，请稍等。" }
+        isRunning = true
+        defer { isRunning = false }
         let store = ScreenshotBatchStore()
         await store.refresh()
         guard store.assets.count >= 2 else {

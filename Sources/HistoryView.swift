@@ -173,6 +173,7 @@ struct HistoryView: View {
 private struct HistoryThumbnail: View {
     let url: URL
     @State private var image: UIImage?
+    @State private var decodeFailed = false
 
     var body: some View {
         Group {
@@ -206,6 +207,9 @@ private struct HistoryThumbnail: View {
             // decoding; assigning then would flash the wrong thumbnail.
             guard !Task.isCancelled else { return }
             image = decoded
+            // A corrupt/truncated history file spun forever on the
+            // loading indicator with no way to tell it had failed.
+            decodeFailed = decoded == nil
         }
     }
 }
@@ -229,7 +233,7 @@ private struct HistoryDetailView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             ZoomablePhotoPreview(image: image,
-                                 title: "拼接长图", onClose: onClose,
+                                 title: "拼接长图", failed: decodeFailed, onClose: onClose,
                                  chromeVisible: $chromeVisible)
             // Clear liquid-glass capsules, same as the result preview
             // toolbar. No dark/black capsule background. Tied to the
@@ -259,6 +263,7 @@ private struct HistoryDetailView: View {
         }
         .task(id: record.url) {
             image = nil
+            decodeFailed = false
             let decoded = await Task.detached(priority: .userInitiated) {
                 UIImage(contentsOfFile: record.url.path)
             }.value
